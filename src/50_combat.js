@@ -623,8 +623,9 @@ function missileExplode(m, x, y, z, hit, t) {
     if (hit) {
       let dm = m.dmg;
       const Dk = DIFF();
-      // 어려움: 기함이 아닌 적은 misMob웨이브 체력만큼 깎는다 (카드로 오른 미사일 데미지 비율은 그대로 곱한다)
-      if (Dk.misMob && hit.kind !== 'boss' && UB) dm = m.dmg / (UB.misdmg * (Dk.misDmg || 1)) * hit.S.health * waveHpMul(Dk.misMob) * Dk.hp;
+      // 어려움: 기함이 아닌 적 배는 misMob웨이브 체력만큼 깎는다 (카드로 오른 미사일 데미지 비율은 그대로 곱한다)
+      // 헬기 같은 하늘 적은 배 체력값(S.health)이 없어 이 식을 쓰면 NaN이 되므로 미사일 데미지를 그대로 준다
+      if (Dk.misMob && hit.kind !== 'boss' && !hit.air && UB) dm = m.dmg / (UB.misdmg * (Dk.misDmg || 1)) * hit.S.health * waveHpMul(Dk.misMob) * Dk.hp;
       damageBoat(hit, dm, m.sx, m.sz, true); if (!hit.air) upgMissileHit(m, hit);
     }
     if (airs.length) airSplash(x, Math.max(y, h), z, m.radius, m.splash, true);

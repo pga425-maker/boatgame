@@ -108,7 +108,7 @@ function airClear() {
 
 /* ---------- 피해 ---------- */
 function damageAir(a, amount, fromPlayer) {
-  if (!a.alive) return false;
+  if (!a.alive || Number.isNaN(amount)) return false;       // 숫자가 아닌 피해가 들어오면 체력이 NaN이 되어 영영 안 죽으므로 무시한다
   if (fromPlayer) amount *= upgCrit();
   a.hp -= amount;
   if (fromPlayer && HM) Hud.hit(false);
