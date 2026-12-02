@@ -15,7 +15,7 @@ const ENV_U = {
   uDisc: { value: new THREE.Vector3() }, uCloudD: { value: new THREE.Vector3() }, uCloudL: { value: new THREE.Vector3() }, uCloudG: { value: new THREE.Vector3() },
   uCov: { value: new THREE.Vector3() }, uStars: { value: 0 }, uWaterK: { value: new THREE.Vector3(1, 1, 1) }, uFoamK: { value: 1 }
 };
-let sunLight = null, hemiLight = null, ENV = null;
+let sunLight = null, hemiLight = null, ENV = null, fillLight = null;
 
 function initRenderer() {
   const canvas = $('game');
@@ -45,6 +45,9 @@ function initRenderer() {
   scene.add(sunLight);
   hemiLight = new THREE.HemisphereLight(new THREE.Color(0.52, 0.64, 0.86), new THREE.Color(0.05, 0.12, 0.16), 0.95);
   scene.add(hemiLight);
+  // 해 반대쪽에서 약하게 비추는 차가운 보조광: 배의 그늘진 면이 새까맣게 뭉개지지 않게
+  fillLight = new THREE.DirectionalLight(new THREE.Color(0.55, 0.68, 0.9), 0.3);
+  scene.add(fillLight);
 }
 
 // 배경 바꾸기: 해(달)의 방향, 빛, 안개, 하늘·바다 색, 파도 높이, 연기 밝기, 예광탄 밝기를 한꺼번에 바꾼다
@@ -56,6 +59,7 @@ function applyEnv(key) {
   SUN_FLAT.set(SUN_DIR.x, SUN_DIR.z).normalize();
   if (sunLight) { sunLight.color.setRGB(E.light[0], E.light[1], E.light[2]); sunLight.intensity = E.light[3]; sunLight.position.copy(SUN_DIR).multiplyScalar(200); }
   if (hemiLight) { hemiLight.color.setRGB(E.hemi[0], E.hemi[1], E.hemi[2]); hemiLight.groundColor.setRGB(E.hemi[3], E.hemi[4], E.hemi[5]); hemiLight.intensity = E.hemi[6]; }
+  if (fillLight) { fillLight.color.setRGB(E.hemi[0], E.hemi[1], E.hemi[2]); fillLight.intensity = E.light[3] * 0.1; fillLight.position.set(-SUN_DIR.x * 200, 120, -SUN_DIR.z * 200); }
   if (renderer) renderer.toneMappingExposure = E.exposure;
   if (scene && scene.fog) scene.fog.color.setRGB(E.fog[0], E.fog[1], E.fog[2]);
   uFog.value = E.fog[3];
@@ -231,6 +235,7 @@ function makeSky() {
       '    cc = mix(cc, uCloudG, pow(mu, 10.0) * 0.55);\n' +
       '    cc += vec3(0.7, 0.75, 0.9) * uSkyFlash * 0.8;\n' +
       '    col = mix(col, cc, dens * uCov.z);\n' +
+      '    col += uCloudG * pow(mu, 18.0) * dens * (1.0 - dens) * 2.2 * uCov.z;\n' +      // 해 쪽 얇은 구름 가장자리의 은빛 테두리
       '  }\n' +
       '  gl_FragColor = vec4(col, 1.0);' + GLSL_OUT +
       '}\n',

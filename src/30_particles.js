@@ -231,11 +231,13 @@ function fxWaterColumn(x, z, s, t) {
   }
   foamDecal(x, z, 2.5 * s, 9 * s, 5.5, 1.25, 0, 0.45);
   foamDecal(x, z, 4 * s, 19 * s, 4.2, 0.9, 0.72, 0.22);
+  if (s >= 0.6) ringOn(x, z, 1 * s, 11 * s, 0.7, 0.32, 0.0, RING_WHITE);                                         // 물기둥 둘레로 퍼지는 물결 고리
 }
 
 // 폭발: 섬광, 불덩이, 불티, 검은 연기
 function fxExplosion(x, y, z, s) {
   const rs = Math.sqrt(s);
+  fireSys.spawn(x, y + 1.2, z, 0, 0, 0, 0.07, 6 * s, 13 * s, 14, 11, 7.5, 0.9, 0, 0, 0, 0, 0.5, -100);          // 순간 섬광
   fireSys.spawn(x, y + 1, z, 0, 0, 0, 0.16, 8 * s, 17 * s, 10, 7.5, 4.5, 1, 0, 0, 0, 0, 0.6, -100);
   let n = (18 * s + 5) | 0;
   for (let i = 0; i < n; i++) {
@@ -261,6 +263,15 @@ function fxExplosion(x, y, z, s) {
     spraySys.spawn(x + ca * 2 * s, y, z + sa * 2 * s, ca * sp, rr(3, 10), sa * sp,
       rr(0.7, 1.4), rr(0.2, 0.5), 0.1, 1, 1, 1, rr(0.7, 1), 17, 0.6, 0, 0.04, 0, y - 1.2);
   }
+  // 포물선으로 날아가 떨어지는 검은 파편, 잠깐 남는 불씨
+  n = (6 * s + 2) | 0;
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * TAU, sp = rr(6, 15) * rs, g = rr(0.03, 0.07);
+    smokeSys.spawn(x, y + 1, z, Math.cos(a) * sp, rr(9, 19) * rs, Math.sin(a) * sp, rr(1.0, 1.7), rr(0.6, 0.95) * rs, rr(0.4, 0.6) * rs, g, g, g, 1, 16, 0.25, rr(-5, 5), 0, 0.25, y - 1.5);
+  }
+  for (let i = 0; i < 2; i++) fireSys.spawn(x + rr(-1, 1) * s, y + 0.6, z + rr(-1, 1) * s, 0, rr(0.5, 1.5), 0, rr(0.9, 1.4), 2.2 * s, 4.5 * s, 3.2, 1.3, 0.35, 0.55, -0.5, 1.2, 0, 0, 0.8, -100);
+  // 물 위 폭발이면 수면을 따라 퍼지는 충격파 고리
+  if (s >= 0.45 && y < 6) ringOn(x, z, 1.5 * s, 15 * s, 0.5, 0.5, 0.0, RING_WHITE);
   foamDecal(x, z, 3 * s, 12 * s, 5, 1.0, 0, 0.4);
 }
 

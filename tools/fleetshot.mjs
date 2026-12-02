@@ -9,6 +9,7 @@ const three = fs.readFileSync(ROOT + '/vendor/three.min.js');
 const pre = process.argv[2] || 'fleet';
 const file = process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : ROOT + '/tools/test.html';
 const perfOnly = process.argv.includes('--perf-only');
+const withFx = process.argv.includes('--fx');                     // 폭발·물기둥을 같은 자리에 터뜨린 장면도 잰다
 const out = n => ROOT + `/shots/${pre}_${n}.png`;
 fs.mkdirSync(ROOT + '/shots', { recursive: true });
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -107,6 +108,21 @@ const CLOSE = {
   heli: [['air', 'heli'], [9, 3, 12], [0, 0.5, 0], 40], drone: [['air', 'drone'], [3.2, 1.4, 4.5], [0, 0, 0], 40]
 };
 
+// 폭발 효과 장면: 고정 위치에 폭발 3개·물기둥 2개를 터뜨리고 12프레임 진행한 뒤 멈춘다
+async function fxScene(page) {
+  await page.evaluate(() => {
+    const d = __dbg, P = d.player, fx = Math.sin(P.heading), fz = Math.cos(P.heading), rx = fz, rz = -fx;
+    const at = (f, s) => [P.x + fx * f + rx * s, P.z + fz * f + rz * s];
+    let q = at(55, -14); d.fxExplosion(q[0], 1, q[1], 1.0);
+    q = at(72, 16); d.fxExplosion(q[0], 1, q[1], 1.4);
+    q = at(48, 30); d.fxExplosion(q[0], 1, q[1], 0.7);
+    q = at(40, -30); d.fxWaterColumn(q[0], q[1], 1.0);
+    q = at(64, 0); d.fxWaterColumn(q[0], q[1], 0.8);
+    d.advance(12, 1 / 60);
+  });
+  await gameCam(page);
+}
+
 const result = {};
 {
   const { ctx, page } = await openPage(1280, 720, false, false);
@@ -114,6 +130,7 @@ const result = {};
   result.pc = await perf(page);
   result.kinds = await triCounts(page);
   await page.screenshot({ path: out('fleet_game') });
+  if (withFx) { await fxScene(page); result.fx = await perf(page); await page.screenshot({ path: out('fx_game') }); }
   if (!perfOnly) for (const k in CLOSE) { const c = CLOSE[k]; await close(page, c[0], c[1], c[2], c[3]); await page.screenshot({ path: out('close_' + k) }); }
   await ctx.close();
 }
@@ -128,6 +145,7 @@ if (!perfOnly) {
   await gameCam(page);
   result.lite = await perf(page);
   if (!perfOnly) await page.screenshot({ path: out('fleet_lite') });
+  if (withFx) { await fxScene(page); result.fxLite = await perf(page); if (!perfOnly) await page.screenshot({ path: out('fx_lite') }); }
   await ctx.close();
 }
 await browser.close();
