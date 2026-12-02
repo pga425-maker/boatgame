@@ -56,7 +56,7 @@ function islesBuild(seed) {
       const r = rr2(C.r[0], C.r[1]), x = rr2(-lim, lim), z = rr2(-lim, lim);
       if (!free(x, z, r * 1.3)) continue;
       const I = { x: x, z: z, r: r, h: rr2(C.h[0], C.h[1]) * (r / 110), k1: rr2(0.08, 0.2), k2: rr2(0.04, 0.12), p1: rng() * TAU, p2: rng() * TAU, p3: rng() * TAU, green: rng() < 0.75 };
-      ISLES.push(I); isleGroup.add(isleMesh(I, rng));
+      ISLES.push(I); meshDrop(isleMesh(I, rng));       // 예전과 같은 순서로 난수를 써야 같은 seed가 같은 바다(섬·암초 위치)를 만든다
       break;
     }
   }
@@ -69,12 +69,161 @@ function islesBuild(seed) {
         const a = rng() * TAU, d = Math.sqrt(rng()) * R, s = rr2(2.2, 5.5);
         rf.rocks.push({ x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, r: s, top: rr2(0.6, 2.8) });
       }
-      REEFS.push(rf); isleGroup.add(reefMesh(rf, rng));
+      REEFS.push(rf); meshDrop(reefMesh(rf, rng));
       break;
     }
   }
+  // 보이는 모양은 섬·암초마다 따로 정한 난수로 새로 만든다 (위치·충돌 판정은 그대로)
+  for (const I of ISLES) { isleGroup.add(isleMeshV2(I)); if (!LITE_ON) isleGroup.add(shoreFoam(I)); }
+  for (const rf of REEFS) isleGroup.add(reefMeshV2(rf));
+}
+function meshDrop(m) { m.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); }
+function isleHash(x, z, k) { return ((Math.round(x * 13.7) * 73856093) ^ (Math.round(z * 7.3) * 19349663) ^ (k * 83492791)) >>> 0; }
+
+// 섬 모양 (보이는 것): 고리를 이어 만든 언덕. 젖은 모래 → 모래 → 경사진 바위(지층 띠) → 풀밭, 해변 바위, 나무
+function isleMeshV2(I) {
+  const rng = makeRng(isleHash(I.x, I.z, 1)), RINGS = 16, SEC = 64, pos = [], idx = [], US = [0];
+  pos.push(0, I.h * 0.98, 0);
+  for (let r = 1; r <= RINGS + 1; r++) {
+    const u = r <= RINGS ? r / RINGS : 1.12;
+    for (let s = 0; s < SEC; s++) {
+      const a = s / SEC * TAU, R = isleRad(I, a) * u, x = Math.cos(a) * R, z = Math.sin(a) * R;
+      let y = r <= RINGS ? isleH(I, I.x + x, I.z + z) : -6;
+      if (y < -90) y = -2;
+      // 바위 결: 작은 울퉁불퉁함 (판정과 어긋나지 않게 작게)
+      y += ((rng() - 0.5) * Math.min(2.6, I.h * 0.05) + Math.sin(x * 0.31 + z * 0.17) * Math.sin(z * 0.27 - x * 0.11) * Math.min(1.4, I.h * 0.03)) * (u < 0.95 ? 1 : 0.2);
+      pos.push(x, y, z); US.push(u);
+    }
+  }
+  for (let s = 0; s < SEC; s++) idx.push(0, 1 + (s + 1) % SEC, 1 + s);
+  for (let r = 0; r < RINGS; r++) for (let s = 0; s < SEC; s++) {
+    const a = 1 + r * SEC + s, b = 1 + r * SEC + (s + 1) % SEC, c2 = a + SEC, d = b + SEC;
+    idx.push(a, b, c2, b, d, c2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  // 색: 높이·경사·잡음으로 정한다
+  const N = g.attributes.normal, n = pos.length / 3, col = new Float32Array(n * 3), c = new THREE.Color();
+  const wet = new THREE.Color(0x8c7a5c).convertSRGBToLinear(), sand = new THREE.Color(0xcdb88d).convertSRGBToLinear(), rock = new THREE.Color(0x766d61).convertSRGBToLinear();
+  const rock2 = new THREE.Color(0x544d45).convertSRGBToLinear(), rock3 = new THREE.Color(0x8a8172).convertSRGBToLinear(), grass = new THREE.Color(0x4d6b33).convertSRGBToLinear();
+  const grass2 = new THREE.Color(0x3a5527).convertSRGBToLinear(), dirt = new THREE.Color(0x6a5a40).convertSRGBToLinear();
+  for (let i = 0; i < n; i++) {
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], ny = N.getY(i), nz = Math.sin(x * 0.23 + z * 0.19) * 0.5 + Math.sin(x * 0.07 - z * 0.11) * 0.5;
+    const u = US[i];
+    if (y < 0.7) c.copy(wet);
+    else if (y < 2.0 || (u > 0.9 && y < 3.5)) c.copy(sand).lerp(wet, rng() * 0.25);
+    else if (ny < 0.62 || !I.green || u > 0.6 || y > I.h * 0.82) {                 // 가파른 곳·바깥 비탈·바위섬·꼭대기: 지층 띠가 있는 바위
+      const band = Math.sin(y * 1.9 + nz * 1.5);
+      c.copy(band > 0.55 ? rock3 : (band < -0.45 ? rock2 : rock));
+      if (ny < 0.5) c.lerp(rock2, 0.35);
+      if (I.green && u < 0.78 && ny > 0.8 && rng() < 0.3) c.lerp(grass2, 0.7);    // 바위 비탈 사이 풀밭 조각
+    } else c.copy(nz > 0.2 ? grass : grass2).lerp(dirt, y < 3.2 ? 0.45 : (rng() < 0.12 ? 0.5 : 0));
+    const j = 0.88 + rng() * 0.24; col[i * 3] = c.r * j; col[i * 3 + 1] = c.g * j; col[i * 3 + 2] = c.b * j;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.Mesh(g, isleMat); m.position.set(I.x, 0, I.z);
+  // 해변 바위 덩어리 (반쯤 잠김)
+  const bg = new GeoBuilder(), bc = [sRGB(0x5a534a), sRGB(0x4a443d), sRGB(0x6b6358)];
+  const nb = Math.round(I.r / 9);
+  for (let k = 0; k < nb; k++) {
+    const a = rng() * TAU, u = 0.9 + rng() * 0.16, R = isleRad(I, a) * u, sz = 1.6 + rng() * 3.2;
+    const geo = new THREE.DodecahedronGeometry(sz, 0), P = geo.attributes.position;
+    for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) * (0.8 + rng() * 0.4), P.getY(i) * (0.55 + rng() * 0.4), P.getZ(i) * (0.8 + rng() * 0.4));
+    geo.computeVertexNormals();
+    _bm.makeRotationY(rng() * TAU); _bm.setPosition(Math.cos(a) * R, -0.2 + rng() * 0.6, Math.sin(a) * R);
+    bg.add(geo, bc[k % 3], _bm);
+  }
+  m.add(new THREE.Mesh(bg.build(), isleMat));
+  // 나무: 소나무(원뿔 두 단)와 둥근 활엽수를 섞는다
+  if (I.green) {
+    const tg = new GeoBuilder(), trunk = sRGB(0x4a3a2a), leaf = sRGB(0x2f4a22), leaf2 = sRGB(0x3f5e2a), leaf3 = sRGB(0x4b6b2c);
+    const nt = Math.round(I.r / 8);
+    for (let k = 0; k < nt; k++) {
+      const a = rng() * TAU, d = Math.sqrt(rng()) * I.r * 0.58, x = Math.cos(a) * d, z = Math.sin(a) * d, y = isleH(I, I.x + x, I.z + z);
+      if (y < 3) continue;
+      const hgt = 4 + rng() * 5;
+      tg.cyl(0.22, 0.38, hgt * 0.5, 5, x, y + hgt * 0.25, z, trunk);
+      if (rng() < 0.55) {
+        tg.cyl(0, hgt * 0.34, hgt * 0.55, 6, x, y + hgt * 0.62, z, leaf);
+        tg.cyl(0, hgt * 0.24, hgt * 0.42, 6, x, y + hgt * 0.92, z, leaf2);
+      } else {
+        const geo = new THREE.IcosahedronGeometry(hgt * 0.3, 0);
+        _bm.makeScale(1, 0.8, 1); _bm.setPosition(x, y + hgt * 0.72, z);
+        tg.add(geo, rng() < 0.5 ? leaf2 : leaf3, _bm);
+      }
+    }
+    m.add(new THREE.Mesh(tg.build(), boatMat));
+  }
+  return m;
+}
+// 해안 물결: 섬 둘레 물 위에 바깥으로 밀려 나가는 흰 거품 띠 (시간에 따라 움직인다). 저사양 모드에서는 만들지 않는다
+let shoreMat = null;
+function shoreFoam(I) {
+  if (!shoreMat) {
+    shoreMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: uTime, tNoise: { value: texNoise } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: 'attribute float aU;\nvarying float vU;\nvarying vec2 vW;\nvarying float vD;\nvoid main(){ vU = aU; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xz; vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform float uTime;\nuniform sampler2D tNoise;\nvarying float vU;\nvarying vec2 vW;\nvarying float vD;\nvoid main(){\n' +
+        '  float nz = texture2D(tNoise, vW * 0.012 + vec2(uTime * 0.01, 0.0)).r;\n' +
+        '  float band = 0.5 + 0.5 * sin(vU * 15.0 - uTime * 1.7 + nz * 6.0);\n' +
+        '  float a = smoothstep(0.45, 0.9, band) * pow(1.0 - vU, 1.3) * 0.9 + (1.0 - smoothstep(0.0, 0.2, vU)) * 0.95;\n' +
+        '  a *= (0.65 + 0.7 * nz) * (1.0 - smoothstep(700.0, 1600.0, vD));\n' +
+        '  gl_FragColor = vec4(vec3(0.93, 0.96, 0.98), clamp(a, 0.0, 0.9));\n}'
+    });
+  }
+  const SEC = 64, U = [0.99, 1.07, 1.26], P = [], A = [], idx = [];
+  for (let r = 0; r < U.length; r++) for (let s = 0; s < SEC; s++) {
+    const a = s / SEC * TAU, R = isleRad(I, a) * U[r];
+    P.push(Math.cos(a) * R, 0.5, Math.sin(a) * R); A.push(r / (U.length - 1));
+  }
+  for (let r = 0; r < U.length - 1; r++) for (let s = 0; s < SEC; s++) {
+    const a = r * SEC + s, b = r * SEC + (s + 1) % SEC;
+    idx.push(a, a + SEC, b, b, a + SEC, b + SEC);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aU', new THREE.Float32BufferAttribute(A, 1)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, shoreMat); m.position.set(I.x, 0, I.z); m.renderOrder = 2;
+  return m;
+}
+// 암초 (보이는 것): 울퉁불퉁한 바위, 아래는 젖어 어둡고 위에는 이끼. 바위마다 작은 물결 고리
+function reefMeshV2(rf) {
+  const rng = makeRng(isleHash(rf.x, rf.z, 2)), gb = new GeoBuilder(), wetC = sRGB(0x2f2c28), a = sRGB(0x5e5850), b = sRGB(0x4b463f), moss = sRGB(0x5a6346);
+  for (const k of rf.rocks) {
+    const geo = new THREE.IcosahedronGeometry(k.r, 1), P = geo.attributes.position, cx = k.x - rf.x, cz = k.z - rf.z, base = k.top - k.r * 0.55;
+    const sx = 0.7 + rng() * 0.5, sy = 0.6 + rng() * 0.6, sz2 = 0.7 + rng() * 0.5, ph = rng() * 10;
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i), w = 1 + 0.18 * Math.sin(x * 2.1 + ph) * Math.sin(z * 1.7 - ph) + 0.1 * Math.sin(y * 3.3 + ph);
+      P.setXYZ(i, x * sx * w, y * sy * w, z * sz2 * w);
+    }
+    geo.computeVertexNormals();
+    _bm.makeRotationY(rng() * TAU); _bm.setPosition(cx, base, cz);
+    const i0 = gb.mark();
+    gb.add(geo, rng() < 0.5 ? a : b, _bm);
+    // 높이에 따라 색: 물에 닿는 아래는 젖은 색, 위쪽 평평한 곳은 이끼
+    for (let i = i0, n = gb.mark(); i < n; i++) {
+      const y = gb.p[i * 3 + 1], ny = gb.n[i * 3 + 1], cc = y < 0.35 ? wetC : (ny > 0.75 && rng() < 0.25 ? moss : null);
+      if (cc) { gb.c[i * 3] = cc.r; gb.c[i * 3 + 1] = cc.g; gb.c[i * 3 + 2] = cc.b; }
+    }
+  }
+  const m = new THREE.Mesh(gb.build(), isleMat); m.position.set(rf.x, 0, rf.z);
+  if (!LITE_ON && shoreMat !== null) {
+    const SEC = 14, P = [], A = [], idx = [];
+    let o = 0;
+    for (const k of rf.rocks) {
+      const cx = k.x - rf.x, cz = k.z - rf.z;
+      for (let r = 0; r < 2; r++) for (let s = 0; s < SEC; s++) { const an = s / SEC * TAU, R = k.r * (r ? 1.9 : 0.85); P.push(cx + Math.cos(an) * R, 0.5, cz + Math.sin(an) * R); A.push(r); }
+      for (let s = 0; s < SEC; s++) { const a0 = o + s, b0 = o + (s + 1) % SEC; idx.push(a0, a0 + SEC, b0, b0, a0 + SEC, b0 + SEC); }
+      o += SEC * 2;
+    }
+    const fg = new THREE.BufferGeometry();
+    fg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); fg.setAttribute('aU', new THREE.Float32BufferAttribute(A, 1)); fg.setIndex(idx);
+    const fm = new THREE.Mesh(fg, shoreMat); fm.renderOrder = 2; m.add(fm);
+  }
+  return m;
 }
 
+// (예전 모양 함수: 난수 소비 순서를 지키려고 그대로 둔다. 만든 메시는 버린다)
 // 섬 모양: 가운데에서 바깥으로 고리를 이어 만든 언덕. 모래 해변 → 바위 → 풀 덮인 꼭대기
 function isleMesh(I, rng) {
   const RINGS = 14, SEC = 56, pos = [], col = [], idx = [];

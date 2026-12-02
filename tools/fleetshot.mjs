@@ -86,7 +86,11 @@ async function triCounts(page) {
 async function close(page, sel, cp, lp, fov) {
   await page.evaluate(([sel, cp, lp, fov]) => {
     const d = __dbg, cam = d.camera;
-    const o = sel[0] === 'air' ? d.airs.find(a => a.kind === sel[1]) : window.__fleet.find(b => b.kind === sel[1]);
+    let o;
+    if (sel[0] === 'isle' || sel[0] === 'reef') {                    // 섬·암초: 크기에 맞춰 카메라 거리를 늘린다
+      const I = sel[0] === 'isle' ? d.ISLES.slice().sort((p, q) => q.r - p.r)[0] : d.REEFS[0], k = sel[0] === 'isle' ? I.r / 100 : I.R / 40, root = new THREE.Object3D();
+      root.position.set(I.x, 0, I.z); o = { root: root, kind: sel[0] }; cp = cp.map(v => v * k); lp = lp.map(v => v * k);
+    } else o = sel[0] === 'air' ? d.airs.find(a => a.kind === sel[1]) : window.__fleet.find(b => b.kind === sel[1]);
     if (o.kind === 'sub') { o.submerged = false; o.subDepth = 0; o.root.position.y = 0; }   // 잠수함은 수면 위로 올려 찍는다
     const r = o.root; r.updateMatrixWorld(true);
     const p = new THREE.Vector3(cp[0], cp[1], cp[2]).applyMatrix4(r.matrixWorld), t = new THREE.Vector3(lp[0], lp[1], lp[2]).applyMatrix4(r.matrixWorld);
@@ -99,6 +103,7 @@ const CLOSE = {
   fast: [['boat', 'fast'], [7, 3.5, 10], [0, 1, 0], 40], misboat: [['boat', 'misboat'], [7.5, 3.8, -9], [0, 1.2, -1], 40],
   gunboat: [['boat', 'gunboat'], [13, 6, 16], [0, 2, 0], 40], minelayer: [['boat', 'minelayer'], [12, 6, -15], [0, 2, -1], 40],
   boss: [['boat', 'boss'], [24, 11, 30], [0, 4, 0], 40], sub: [['boat', 'sub'], [14, 5, 16], [0, 1.5, 0], 40],
+  isle: [['isle', 0], [150, 45, 160], [0, 8, 0], 45], reef: [['reef', 0], [45, 16, 50], [0, 1, 0], 45],
   heli: [['air', 'heli'], [9, 3, 12], [0, 0.5, 0], 40], drone: [['air', 'drone'], [3.2, 1.4, 4.5], [0, 0, 0], 40]
 };
 
