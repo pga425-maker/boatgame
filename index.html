@@ -9538,47 +9538,80 @@ function initAir() {
   for (let i = 0; i < ROCKET_MAX; i++) { const m = new THREE.Mesh(rg, rmat); m.visible = false; scene.add(m); rockets.push({ on: false, m: m, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, dmg: 0, trail: 0 }); }
 }
 
-// 공격 헬기: 길쭉한 동체, 앞쪽 2인승 조종석 유리, 꼬리 붐과 꼬리 날개, 짧은 날개의 로켓 포드, 턱 아래 기관포, 스키드
+// 회전체(Lathe)를 배 길이 방향(z)으로 눕혀 붙인다. prof: [[반지름, z], ...], sx·sy: 옆·위 방향 비율
+function airLathe(g, prof, seg, col, x, y, sx, sy) {
+  const geo = new THREE.LatheGeometry(prof.map(function (q) { return new THREE.Vector2(q[0], q[1]); }), seg);
+  const m = new THREE.Matrix4().makeRotationX(Math.PI / 2).premultiply(new THREE.Matrix4().makeScale(sx || 1, sy || 1, 1));
+  m.premultiply(new THREE.Matrix4().makeTranslation(x || 0, y || 0, 0));
+  return g.add(geo, col, m);
+}
+// 공격 헬기: 둥근 동체와 앞뒤 2인승 유리 조종석, 양쪽 엔진, 꼬리 붐과 꼬리 날개, 짧은 날개의 로켓 포드·미사일 레일,
+// 턱 아래 기관포 포탑, 스키드. 회전 날개 위치(rotorY)·꼬리 날개 위치·판정 반지름(R)은 그대로
 function buildHeliModel() {
   const g = new GeoBuilder(), r = new GeoBuilder();
-  const body = sRGB(0x4d5244), body2 = sRGB(0x3f4438), dark = sRGB(0x1b1e1f), glass = sRGB(0x0d1a22), red = sRGB(0xb8322a), pod = sRGB(0x5a5e55);
-  g.wedge(1.5, 1.7, 5.6, 0, 0, 0, body, 0.3, 0.6, 0.25);
-  g.wedge(1.1, 1.0, 2.2, 0, 0.3, 3.4, body2, 1.0, 0, 0.35);
-  g.box(0.9, 0.55, 1.6, 0, 0.75, 2.6, glass, -0.35);
-  g.box(0.95, 0.5, 1.3, 0, 0.95, 1.2, glass, -0.15);
-  g.box(1.3, 0.7, 2.2, 0, 1.2, -0.6, body2);                          // 엔진 덮개
-  g.cyl(0.3, 0.42, 6.4, 8, 0, 0.45, -5.6, body, Math.PI / 2);          // 꼬리 붐
-  g.box(0.12, 1.6, 1.1, 0, 1.2, -8.6, body2, 0.25);                   // 꼬리 날개
-  g.box(2.4, 0.1, 0.7, 0, 0.4, -8.0, body2);
-  g.box(0.05, 0.25, 0.9, 0.0, 0.2, 1.6, red);
+  const body = sRGB(0x4d5244), body2 = sRGB(0x3f4438), dark = sRGB(0x1b1e1f), glass = sRGB(0x0d1a22), red = sRGB(0xb8322a), pod = sRGB(0x5a5e55), frameC = sRGB(0x2c302a);
+  airLathe(g, [[0.05, -3.4], [0.45, -3.2], [0.72, -2.2], [0.84, -0.6], [0.82, 1.2], [0.7, 2.6], [0.48, 3.7], [0.2, 4.35], [0, 4.5]], 10, body, 0, 0.25, 0.82, 1.0);
+  // 앞뒤 2인승 조종석 유리 (앞은 낮고 뒤는 높게)와 유리 틀
+  g.loft(chamferRect(0.38, 1.85, 3.0, 0.12), chamferRect(0.27, 2.05, 2.75, 0.1), 0.55, 1.08, glass, true);
+  g.loft(chamferRect(0.42, 0.45, 1.9, 0.14), chamferRect(0.3, 0.6, 1.55, 0.1), 0.6, 1.35, glass, true);
+  g.rod(-0.3, 1.36, 1.0, 0.3, 1.36, 1.0, 0.03, frameC, 3); g.rod(-0.28, 1.1, 2.3, 0.28, 1.1, 2.3, 0.03, frameC, 3);
+  // 엔진 덮개와 양쪽 엔진, 배기구
+  g.loft(chamferRect(0.55, -2.0, 0.4, 0.2), chamferRect(0.42, -1.8, 0.1, 0.16), 0.7, 1.45, body2, true);
   for (const s of [1, -1]) {
-    g.box(1.6, 0.12, 0.8, s * 1.4, -0.1, 0.1, body2);                  // 짧은 날개
-    g.cyl(0.22, 0.22, 1.5, 10, s * 1.9, -0.35, 0.2, pod, Math.PI / 2); // 로켓 포드
-    g.cyl(0.23, 0.23, 0.06, 10, s * 1.9, -0.35, 0.95, dark, Math.PI / 2);
-    g.rod(s * 0.6, -0.95, 1.6, s * 0.6, -1.35, 1.6, 0.05, dark); g.rod(s * 0.6, -0.95, -1.4, s * 0.6, -1.35, -1.4, 0.05, dark);
-    g.rod(s * 0.6, -1.4, 2.2, s * 0.6, -1.4, -2.0, 0.06, dark);       // 스키드
+    airLathe(g, [[0.05, -2.3], [0.26, -2.15], [0.3, -0.9], [0.26, 0.1], [0.05, 0.25]], 8, body2, s * 0.62, 1.05);
+    g.cyl(0.2, 0.2, 0.1, 8, s * 0.62, 1.05, -2.35, dark, Math.PI / 2);
   }
-  g.cyl(0.16, 0.2, 0.4, 8, 0, -0.75, 3.1, dark);                       // 턱 기관포
-  g.cyl(0.05, 0.05, 1.1, 6, 0, -0.85, 3.7, dark, Math.PI / 2);
-  g.cyl(0.18, 0.18, 0.6, 8, 0, 1.7, -0.2, dark);                       // 회전축
-  // 주 회전 날개 (따로 돈다)
+  // 꼬리 붐, 수직 꼬리 날개(기울어진), 수평 꼬리 날개, 꼬리 회전 날개 덮개
+  g.cyl(0.28, 0.44, 6.0, 8, 0, 0.5, -6.0, body, Math.PI / 2);
+  g.loft(chamferRect(0.06, -9.2, -8.0, 0.02), chamferRect(0.05, -9.5, -8.9, 0.02), 0.6, 2.0, body2, true);
+  g.box(2.4, 0.08, 0.7, 0, 0.45, -8.0, body2);
+  for (const s of [1, -1]) g.box(0.06, 0.4, 0.5, s * 1.2, 0.55, -8.0, body2);
+  g.cyl(0.12, 0.12, 0.25, 8, 0.12, 1.3, -8.7, dark, 0, 0, Math.PI / 2);
+  // 편 구분색 띠, 문 테두리
+  g.box(0.05, 0.25, 0.9, 0.0, 0.2, 1.6, red);
+  for (const s of [1, -1]) g.box(0.02, 0.12, 1.4, s * 0.72, 0.15, -0.6, red, 0, 0, s * 0.1);
+  for (const s of [1, -1]) {
+    g.box(1.6, 0.1, 0.8, s * 1.35, -0.05, 0.1, body2, 0, 0, s * -0.08);                        // 짧은 날개 (살짝 처짐)
+    g.cyl(0.22, 0.22, 1.5, 8, s * 1.9, -0.38, 0.2, pod, Math.PI / 2);                         // 로켓 포드
+    g.cyl(0.23, 0.23, 0.06, 8, s * 1.9, -0.38, 0.95, dark, Math.PI / 2);
+    g.box(0.08, 0.2, 0.4, s * 1.9, -0.18, 0.2, dark);                                          // 포드 걸이
+    g.rod(s * 1.25, -0.25, -0.5, s * 1.25, -0.25, 0.9, 0.06, red, 4);                          // 날개 밑 미사일
+    g.rod(s * 0.6, -0.75, 1.6, s * 0.6, -1.35, 1.6, 0.05, dark, 4); g.rod(s * 0.6, -0.75, -1.4, s * 0.6, -1.35, -1.4, 0.05, dark, 4);
+    g.rod(s * 0.6, -1.4, 2.2, s * 0.6, -1.4, -2.0, 0.06, dark, 4);                             // 스키드
+    g.rod(s * 0.6, -1.4, 2.2, s * 0.6, -1.25, 2.45, 0.06, dark, 4);
+  }
+  // 턱 아래 기관포 포탑
+  _bm.makeTranslation(0, -0.55, 3.15); g.add(new THREE.SphereGeometry(0.24, 8, 6), dark, _bm);
+  g.cyl(0.05, 0.05, 1.1, 6, 0, -0.62, 3.7, dark, Math.PI / 2);
+  g.cyl(0.18, 0.22, 0.55, 8, 0, 1.6, -0.2, dark);                                               // 회전축
+  // 주 회전 날개 (따로 돈다): 허브와 끝이 좁아지는 날개 넷
   r.cyl(0.32, 0.32, 0.18, 10, 0, 0, 0, dark);
-  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; r.box(0.42, 0.05, 6.6, Math.sin(a) * 3.4, 0, Math.cos(a) * 3.4, dark, 0, a, 0); }
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2;
+    r.box(0.42, 0.05, 4.0, Math.sin(a) * 2.25, 0, Math.cos(a) * 2.25, dark, 0, a, 0);
+    r.box(0.32, 0.05, 2.6, Math.sin(a) * 5.4, 0, Math.cos(a) * 5.4, dark, 0, a, 0);
+    r.box(0.34, 0.06, 0.12, Math.sin(a) * 6.62, 0, Math.cos(a) * 6.62, red, 0, a, 0);
+  }
   const tr = new GeoBuilder();
   for (let k = 0; k < 2; k++) tr.box(0.05, 1.5, 0.18, 0, 0, 0, dark, k * Math.PI / 2, 0, 0);
   return { geo: g.build(), rotor: r.build(), tail: tr.build(), rotorY: 2.0, tailPos: new THREE.Vector3(0.18, 1.3, -8.7), R: 5.5 };
 }
-// 자폭 드론: 삼각 날개 (뒤에 프로펠러), 날개 끝의 작은 수직 꼬리
+// 자폭 드론: 두께 있는 삼각 날개, 원통 몸통과 붉은 탄두, 날개 끝 수직 꼬리, 뒤쪽 엔진과 프로펠러. 판정 반지름(R)은 그대로
 function buildDroneModel() {
-  const g = new GeoBuilder(), dark = sRGB(0x3a3d40), dark2 = sRGB(0x2a2c2e), red = sRGB(0xa8302a);
-  const wing = new THREE.BufferGeometry();
-  const P = [0, 0, 1.4, 1.35, 0, -1.4, -1.35, 0, -1.4, 0, 0.02, 1.4, -1.35, 0.02, -1.4, 1.35, 0.02, -1.4];
-  wing.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); wing.computeVertexNormals();
+  const g = new GeoBuilder(), dark = sRGB(0x3a3d40), dark2 = sRGB(0x2a2c2e), red = sRGB(0xa8302a), light = sRGB(0x55595d);
+  const T = 0.05, W = [[0, 1.4], [1.35, -1.4], [-1.35, -1.4]], P = [];
+  // 윗면·아랫면·옆면 (두께 T)
+  P.push(W[0][0], T, W[0][1], W[1][0], T, W[1][1], W[2][0], T, W[2][1]);
+  P.push(W[0][0], -T, W[0][1], W[2][0], -T, W[2][1], W[1][0], -T, W[1][1]);
+  for (let i = 0; i < 3; i++) { const a = W[i], b = W[(i + 1) % 3]; P.push(a[0], T, a[1], a[0], -T, a[1], b[0], T, b[1], b[0], T, b[1], a[0], -T, a[1], b[0], -T, b[1]); }
+  const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); wing.computeVertexNormals();
   g.add(wing, dark);
-  g.cyl(0.16, 0.2, 2.8, 8, 0, 0.05, -0.1, dark2, Math.PI / 2);
-  g.cyl(0, 0.16, 0.5, 8, 0, 0.05, 1.5, red, -Math.PI / 2);
-  for (const s of [1, -1]) g.box(0.04, 0.45, 0.45, s * 1.3, 0.2, -1.25, dark2);
-  g.box(0.05, 0.9, 0.12, 0, 0.05, -1.62, dark2);
+  airLathe(g, [[0.04, -1.55], [0.17, -1.4], [0.2, -0.6], [0.2, 0.9], [0.16, 1.35]], 8, dark2, 0, 0.06);
+  airLathe(g, [[0.16, 1.3], [0.12, 1.65], [0, 1.85]], 8, red, 0, 0.06);
+  g.box(0.5, 0.03, 0.04, 0, 0.1, 0.6, light);                                                     // 날개 위 띠
+  for (const s of [1, -1]) g.loft(offPts(chamferRect(0.02, -1.45, -1.0, 0.01), s * 1.3), offPts(chamferRect(0.02, -1.42, -1.25, 0.01), s * 1.32), 0.02, 0.45, dark2, true);
+  g.cyl(0.13, 0.17, 0.3, 8, 0, 0.06, -1.65, dark2, Math.PI / 2);                                  // 뒤 엔진
+  g.box(0.05, 0.9, 0.08, 0, 0.06, -1.85, dark2); g.box(0.9, 0.05, 0.08, 0, 0.06, -1.85, dark2);    // 프로펠러
   return { geo: g.build(), R: 2.6 };
 }
 
