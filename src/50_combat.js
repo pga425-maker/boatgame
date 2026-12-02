@@ -1200,7 +1200,7 @@ function aiUpdate(b, dt) {
       A.lead = rr(C.leadMin, C.leadMax);
     }
     const tof = d / S.mgSpeed * A.lead;
-    const ax = P.x + P.vx * tof + A.errX, az = P.z + P.vz * tof + A.errZ;
+    const ax = P.x + P.vx * tof + A.errX * C.mgAimMul, az = P.z + P.vz * tof + A.errZ * C.mgAimMul;
     let cx = ax, cz = az, elev = 0.06;
     if (b.turretPivot) {
       const ts = d / S.shellSpeed;
@@ -1216,7 +1216,7 @@ function aiUpdate(b, dt) {
         A.fireT -= dt;
         if (A.fireT <= 0) {
           A.fireT += 1 / S.mgRate; A.burstLeft--;
-          fireMG(b, ax, P.y + 1.3, az, S.mgSpeed, DIFF().sp * C.accK * b.accMul * (blind ? FB.blindSp : 1) * (Special.kind === 'storm' ? CONFIG.special.stormSpread : 1), S.mgDamage * b.dmgMul, 1, (mgR + 160) / S.mgSpeed);
+          fireMG(b, ax, P.y + 1.3, az, S.mgSpeed, DIFF().sp * C.accK * C.mgSpreadMul * b.accMul * (blind ? FB.blindSp : 1) * (Special.kind === 'storm' ? CONFIG.special.stormSpread : 1), S.mgDamage * b.dmgMul, 1, (mgR + 160) / S.mgSpeed);
           Sound.playAt('mgEnemy', b.x, b.z, 0.55, rr(0.9, 1.1));
           if (A.burstLeft === 0) A.pauseT = rr(S.burstPause[0], S.burstPause[1]);
         }
@@ -1543,7 +1543,7 @@ function bigsubGun(b, dt) {
   const A = b.ai, S = b.S, P = player;
   if (A.sub !== 2 || A.state !== 1 || !P.alive || Upg.ghostT > 0 || A.empT > 0) return;
   const d = Math.hypot(P.x - b.x, P.z - b.z);
-  const tof = d / S.mgSpeed, ax = P.x + P.vx * tof + A.errX, az = P.z + P.vz * tof + A.errZ;
+  const tof = d / S.mgSpeed, MA = CONFIG.ai.mgAimMul, ax = P.x + P.vx * tof + A.errX * MA, az = P.z + P.vz * tof + A.errZ * MA;
   A.errT -= dt;
   if (A.errT <= 0) { A.errT = rr(0.6, 1.4); const er = (d * DIFF().ae + DIFF().mn) * CONFIG.ai.accK * b.accMul * Math.sqrt(rnd()), a = rnd() * TAU; A.errX = Math.cos(a) * er; A.errZ = Math.sin(a) * er; }
   b.aimWeapons(ax, az, ax, az, 0.06, dt);
@@ -1552,7 +1552,7 @@ function bigsubGun(b, dt) {
     A.fireT -= dt;
     if (A.fireT <= 0) {
       A.fireT += 1 / S.mgRate; A.burstLeft--;
-      fireMG(b, ax, P.y + 1.3, az, S.mgSpeed, DIFF().sp * CONFIG.ai.accK * b.accMul, S.mgDamage * b.dmgMul, 1, (S.mgRange + 160) / S.mgSpeed);
+      fireMG(b, ax, P.y + 1.3, az, S.mgSpeed, DIFF().sp * CONFIG.ai.accK * CONFIG.ai.mgSpreadMul * b.accMul, S.mgDamage * b.dmgMul, 1, (S.mgRange + 160) / S.mgSpeed);
       Sound.playAt('mgEnemy', b.x, b.z, 0.55, rr(0.9, 1.1));
       if (A.burstLeft === 0) A.pauseT = rr(S.burstPause[0], S.burstPause[1]);
     }

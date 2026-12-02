@@ -273,8 +273,8 @@ function heliAI(a, dt, t) {
       a.fireT -= dt;
       if (a.fireT <= 0) {
         a.fireT += 1 / C.mgRate; a.burst--;
-        const tof = d / C.mgSpeed, ax = P.x + P.vx * tof + a.errX, az = P.z + P.vz * tof + a.errZ;
-        let vx = ax - gx, vy = P.y + 1.2 - gy, vz = az - gz; const vl = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1, spd = DIFF().sp * AK * 1.4;
+        const MA = CONFIG.ai.mgAimMul, tof = d / C.mgSpeed, ax = P.x + P.vx * tof + a.errX * MA, az = P.z + P.vz * tof + a.errZ * MA;
+        let vx = ax - gx, vy = P.y + 1.2 - gy, vz = az - gz; const vl = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1, spd = DIFF().sp * AK * 1.4 * CONFIG.ai.mgSpreadMul;
         vx = vx / vl + rr(-spd, spd); vy = vy / vl + rr(-spd, spd); vz = vz / vl + rr(-spd, spd); const v2 = Math.sqrt(vx * vx + vy * vy + vz * vz);
         bulletSpawn(gx, gy, gz, vx / v2 * C.mgSpeed, vy / v2 * C.mgSpeed, vz / v2 * C.mgSpeed, (C.mgRange + 150) / C.mgSpeed, C.mgDamage * a.dmgMul, 1, null);
         fxMuzzleMG(gx, gy, gz, vx / v2, vy / v2, vz / v2);
