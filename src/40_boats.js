@@ -14,8 +14,14 @@ const MODELS = {
   misboat: { L: 11.4, B: 3.3, draft: 0.58, free: 1.00, bowRise: 0.55, bulwark: 0.14, rake: 0.9, topY: 2.6, lift: 0.19 },
   minelayer: { L: 18.0, B: 5.6, draft: 1.00, free: 1.55, bowRise: 0.40, bulwark: 0.28, rake: 1.1, topY: 4.6, lift: 0.10 },
   sub:     { L: 24.0, B: 3.4, draft: 1.60, free: 0.55, bowRise: 0.12, bulwark: 0.02, rake: 2.4, topY: 4.2, lift: 0.02 },
-  supply:  { L: 30.0, B: 7.2, draft: 1.50, free: 2.10, bowRise: 0.30, bulwark: 0.30, rake: 1.6, topY: 8.5, lift: 0.04 }
+  supply:  { L: 30.0, B: 7.2, draft: 1.50, free: 2.10, bowRise: 0.30, bulwark: 0.30, rake: 1.6, topY: 8.5, lift: 0.04 },
+  // 새 보스 셋: 전함, 항공모함, 대형 잠수함(잠수함 모양을 1.4배로 키운 것)
+  battleship: { L: 40.0, B: 9.4, draft: 1.90, free: 2.60, bowRise: 0.36, bulwark: 0.30, rake: 2.2, topY: 11.5, lift: 0.03 },
+  carrier: { L: 46.0, B: 9.0, draft: 1.90, free: 2.90, bowRise: 0.22, bulwark: 0.30, rake: 2.0, topY: 12.5, lift: 0.03 },
+  bigsub:  { L: 33.6, B: 4.76, draft: 2.24, free: 0.77, bowRise: 0.12, bulwark: 0.03, rake: 3.36, topY: 5.9, lift: 0.02 }
 };
+// 보스로 다루는 배 종류 (체력바·보상·레이더 표시 등)
+const BOSS_KINDS = { boss: 1, battleship: 1, carrier: 1, bigsub: 1 };
 
 // 색으로 편을 구분한다: 플레이어는 밝은 회청색에 파란 띠, 적은 어두운 선체에 붉은 띠
 const PAL = {
@@ -53,6 +59,21 @@ const PAL = {
     hull: sRGB(0x2c4a6e), hull2: sRGB(0x263f5e), bottom: sRGB(0x7a2a22), deck: sRGB(0x5b6168), trim: sRGB(0xe9edf0),
     cabin: sRGB(0xe6e9ec), roof: sRGB(0xd2d7db), glass: sRGB(0x0b1a26), gun: sRGB(0x6c767e), turret: sRGB(0x949ea6),
     dark: sRGB(0x23292e), accent: sRGB(0x3fbf6a), rail: sRGB(0xd5dbdf)
+  },
+  battleship: {
+    hull: sRGB(0x363c44), hull2: sRGB(0x2d3239), bottom: sRGB(0x5a1712), deck: sRGB(0x4a4239), trim: sRGB(0xd8362b),
+    cabin: sRGB(0x454b53), roof: sRGB(0x383d44), glass: sRGB(0x070b10), gun: sRGB(0x2a2e33), turret: sRGB(0x3f454d),
+    dark: sRGB(0x141618), accent: sRGB(0xd8362b), rail: sRGB(0x737980)
+  },
+  carrier: {
+    hull: sRGB(0x3d434a), hull2: sRGB(0x343a40), bottom: sRGB(0x5a1712), deck: sRGB(0x2b2e31), trim: sRGB(0xd8362b),
+    cabin: sRGB(0x4b5158), roof: sRGB(0x3d4248), glass: sRGB(0x070b10), gun: sRGB(0x2a2e33), turret: sRGB(0x41474e),
+    dark: sRGB(0x141618), accent: sRGB(0xd8362b), rail: sRGB(0x737980)
+  },
+  bigsub: {
+    hull: sRGB(0x1b1f22), hull2: sRGB(0x16191c), bottom: sRGB(0x0e1012), deck: sRGB(0x202428), trim: sRGB(0xb3302a),
+    cabin: sRGB(0x22262a), roof: sRGB(0x1a1d20), glass: sRGB(0x070b10), gun: sRGB(0x2a2d30), turret: sRGB(0x2c3034),
+    dark: sRGB(0x0d0f10), accent: sRGB(0xd8362b), rail: sRGB(0x5d6266)
   },
   boss: {
     hull: sRGB(0x2c3036), hull2: sRGB(0x24282d), bottom: sRGB(0x5a1712), deck: sRGB(0x3a3d40), trim: sRGB(0xd8362b),
@@ -1017,8 +1038,8 @@ function thinFog(mat) {
 }
 
 // 잠수함: 길고 낮은 선체에 함교탑(세일), 잠망경
-function buildSubModel() {
-  const m = MODELS.sub, pal = PAL.sub;
+function buildSubModel(kind) {
+  const big = kind === 'bigsub', m = MODELS.sub, pal = PAL[big ? 'bigsub' : 'sub'];
   const hull = new GeoBuilder(), mg = new GeoBuilder();
   addHull(hull, m, pal);
   const d0 = deckYAt(m, 1.5);
@@ -1036,11 +1057,149 @@ function buildSubModel() {
   hull.box(0.16, 1.6, 1.6, 0, d0 - 0.2, -10.5, pal.dark);
   hull.box(3.0, 0.12, 0.9, 0, d0 - 0.4, -10.4, pal.dark);
   hull.box(2.4, 0.08, 0.6, 0, d0 - 0.2, 5.6, pal.dark);
+  if (big) {
+    // 대형 잠수함: 세일 뒤 등에 솟은 미사일 격납부와 덮개 두 줄, 붉은 띠, 꼬리 쪽 예인 소나 통, 뱃머리 어뢰관 문
+    hull.loft(chamferRect(0.95, -6.6, -0.4, 0.45), chamferRect(0.8, -6.3, -0.7, 0.4), d0 + 0.6, d0 + 1.25, pal.hull, true);
+    for (let r = 0; r < 6; r++) for (const sd of [1, -1]) hull.box(0.6, 0.05, 0.6, sd * 0.4, d0 + 1.28, -1.3 - r * 0.85, r % 2 ? pal.hull2 : pal.dark);
+    hull.box(0.08, 0.06, 5.6, 0, d0 + 1.29, -3.5, pal.accent);
+    hull.cyl(0.18, 0.18, 1.2, 6, 0, d0 + 1.1, -11.2, pal.dark, Math.PI / 2);
+    for (const sd of [1, -1]) hull.box(0.04, 0.32, 0.5, sd * 1.15, d0 - 0.5, 6.0, pal.dark, 0, sd * 0.5, 0);
+    hull.box(0.9, 0.1, 0.5, 0, d0 + 2.95, 3.2, pal.dark);
+  }
   addMG(mg, pal, 0.4);
-  return {
+  const T = {
     hullGeo: hull.build(), cabinGeo: null, turretGeo: null, barrelGeo: null, mgGeo: mg.build(), radarGeo: null,
     turretPos: null, barrelPos: null, muzzleZ: 0,
     mgPos: new THREE.Vector3(0, d0 + 2.3, 2.0), mgMuzzle: new THREE.Vector3(0, 0.3, 0.9), radarPos: null, eyePos: null
+  };
+  if (big) { const k = MODELS.bigsub.L / MODELS.sub.L; T.hullGeo.scale(k, k, k); T.mgPos.multiplyScalar(k); }   // 같은 모양을 통째로 키운다 (치수 MODELS.bigsub와 같은 비율)
+  return T;
+}
+
+// 전함 주포: 넓은 포탑에 포신 세 개 (포구는 가운데, 쏠 때 좌우로 옮겨 가며 쏜다)
+function addTripleTurret(tur, bar, pal) {
+  tur.cyl(2.0, 2.15, 0.35, 14, 0, 0.17, 0, pal.gun);
+  tur.loft(chamferRect(1.9, -2.3, 1.7, 0.5), chamferRect(1.7, -2.15, 1.25, 0.45), 0.35, 1.75, pal.turret, true);
+  tur.box(3.1, 0.6, 0.35, 0, 0.85, 1.75, pal.gun, -0.25);
+  tur.box(0.5, 0.35, 1.0, 1.25, 1.95, -1.2, pal.dark);
+  tur.cyl(0.22, 0.22, 0.6, 8, -1.25, 1.95, -1.6, pal.dark, 0, 0, Math.PI / 2);
+  tur.box(3.4, 0.06, 0.06, 0, 0.9, -0.8, pal.trim);
+  bar.box(2.2, 0.5, 1.2, 0, 0, 0.6, pal.gun);                                   // 포신 뿌리 덮개 (셋을 하나로)
+  for (const x of [-0.8, 0, 0.8]) bar.cyl(0.14, 0.2, 6.6, 7, x, 0, 4.4, pal.dark, Math.PI / 2);
+}
+
+// 전함: 긴 둥근 선체, 앞뒤 3연장 주포, 층층이 쌓인 탑 모양 함교, 굵은 굴뚝, 옆 부포
+function buildBattleshipModel() {
+  const m = MODELS.battleship, pal = PAL.battleship;
+  const hull = new GeoBuilder(), tur = new GeoBuilder(), bar = new GeoBuilder(), mg = new GeoBuilder(), radar = new GeoBuilder();
+  addHull(hull, m, pal);
+  const dH = deckYAt(m, -2), dF = deckYAt(m, 11), dA = deckYAt(m, -13.5);
+  // 1층 갑판실과 옆 부포 받침
+  const c0 = hull.mark();
+  hull.loft(chamferRect(3.5, -9.5, 5.5, 0.7), chamferRect(3.35, -9.3, 5.0, 0.6), dH, dH + 2.2, pal.cabin, true);
+  hull.shade(c0, dH, dH + 0.9, 0.72);
+  for (const sd of [1, -1]) {
+    hull.box(0.02, 0.35, 12.5, sd * 3.43, dH + 1.4, -2, pal.glass, 0, 0, sd * 0.05);
+    for (const z of [1.5, -5.0]) {                                       // 부포: 작은 포탑과 포신 둘
+      hull.cyl(0.75, 0.8, 0.2, 8, sd * 4.0, dH + 2.3, z, pal.gun);
+      hull.loft(offPts(chamferRect(0.6, z - 0.7, z + 0.6, 0.2), sd * 4.0), offPts(chamferRect(0.5, z - 0.6, z + 0.35, 0.18), sd * 4.0), dH + 2.4, dH + 3.0, pal.turret, true);
+      for (const o of [-0.18, 0.18]) hull.cyl(0.06, 0.07, 1.6, 4, sd * 4.0 + o, dH + 2.75, z + 1.2, pal.dark, Math.PI / 2);
+    }
+  }
+  hull.box(6.8, 0.3, 0.02, 0, dH + 1.9, 5.32, pal.accent, -0.2);
+  // 탑 모양 함교: 층마다 좁아지고, 맨 위 사격 지휘소
+  const c1 = hull.mark();
+  hull.loft(chamferRect(2.6, -3.5, 4.4, 0.5), chamferRect(2.4, -3.3, 3.9, 0.45), dH + 2.2, dH + 4.4, pal.cabin, true);
+  hull.loft(chamferRect(2.0, -1.8, 3.6, 0.4), chamferRect(1.8, -1.6, 3.1, 0.35), dH + 4.4, dH + 6.4, pal.cabin, true);
+  hull.loft(chamferRect(1.5, -0.6, 3.0, 0.35), chamferRect(1.35, -0.4, 2.5, 0.3), dH + 6.4, dH + 8.0, pal.cabin, true);
+  hull.shade(c1, dH + 2.2, dH + 3.0, 0.8);
+  hull.box(2.6, 0.5, 0.02, 0, dH + 7.4, 2.8, pal.glass, -0.3);
+  for (const sd of [1, -1]) { hull.box(0.02, 0.45, 2.4, sd * 1.43, dH + 7.4, 1.2, pal.glass, 0, 0, sd * 0.09); hull.box(1.0, 0.08, 1.2, sd * 1.9, dH + 7.2, 2.2, pal.hull2); }
+  hull.box(3.0, 0.12, 2.8, 0, dH + 8.05, 1.2, pal.roof);
+  hull.loft(chamferRect(0.8, 0.2, 1.8, 0.25), chamferRect(0.7, 0.3, 1.6, 0.22), dH + 8.1, dH + 9.0, pal.cabin, true);   // 사격 지휘소
+  hull.box(2.4, 0.18, 0.3, 0, dH + 9.2, 1.0, pal.dark);
+  // 굵은 굴뚝 (앞으로 기운 팔각), 붉은 띠, 검은 꼭대기
+  const g0 = chamferRect(1.4, -7.6, -4.4, 0.55), g1 = chamferRect(1.2, -7.9, -5.0, 0.5);
+  hull.loft(g0, g1, dH + 2.2, dH + 6.2, pal.cabin, false);
+  hull.loft(g1, offPts(g1, 0, -0.06), dH + 6.2, dH + 6.7, pal.accent, false);
+  hull.loft(offPts(g1, 0, -0.06), chamferRect(1.05, -8.0, -5.3, 0.45), dH + 6.7, dH + 7.0, pal.dark, true);
+  // 마스트와 활대, 안테나
+  hull.rod(0, dH + 9.3, 0.6, 0, dH + 13.6, -0.2, 0.13, pal.dark, 5);
+  hull.rod(-2.4, dH + 11.6, 0.2, 2.4, dH + 11.6, 0.2, 0.06, pal.dark, 4);
+  hull.rod(1.6, dH + 9.3, 0.3, 0, dH + 11.6, 0.2, 0.06, pal.dark, 4);
+  hull.rod(-1.6, dH + 9.3, 0.3, 0, dH + 11.6, 0.2, 0.06, pal.dark, 4);
+  hull.rod(0.4, dH + 13.0, 0.0, 0.6, dH + 15.0, -0.5, 0.03, pal.rail, 3);
+  // 주포 받침(바베트), 뒤 갑판실과 크레인, 함수 장비, 계선주
+  hull.cyl(2.3, 2.45, 0.5, 16, 0, dF + 0.25, 11, pal.gun);
+  hull.cyl(2.3, 2.45, 0.5, 16, 0, dA + 0.25, -13.5, pal.gun);
+  hull.loft(chamferRect(1.6, -11.2, -9.6, 0.3), chamferRect(1.5, -11.0, -9.8, 0.28), dH, dH + 1.6, pal.cabin, true);
+  hull.rod(0, dH + 1.6, -10.4, 0, dH + 4.2, -10.4, 0.12, pal.dark, 5);
+  hull.rod(0, dH + 4.0, -10.4, 2.8, dH + 2.6, -12.6, 0.07, pal.dark, 4);
+  hull.box(1.2, 0.5, 1.0, 0, deckYAt(m, 17) + 0.25, 17, pal.gun);
+  for (const sd of [1, -1]) for (const z of [15.5, -17.5]) { const sc = hullSection(m, (z + m.L * 0.5) / m.L); hull.cyl(0.13, 0.14, 0.32, 6, sd * (sc.inHB - 0.5), sc.deckY + 0.16, z, pal.dark); }
+  addRailsE(hull, m, pal.rail, 0.02, 0.94, 10, 1.0);
+  addFlag(hull, m, pal, 3.2);
+  addMG(mg, pal, 1.2);
+  addTripleTurret(tur, bar, pal);
+  radar.box(3.2, 0.22, 0.4, 0, 0, 0, pal.rail);
+  radar.box(0.35, 0.35, 0.35, 0, -0.18, 0, pal.dark);
+  return {
+    hullGeo: hull.build(), cabinGeo: null, turretGeo: tur.build(), barrelGeo: bar.build(), mgGeo: mg.build(), radarGeo: radar.build(),
+    turretPos: new THREE.Vector3(0, dF + 0.5, 11), turret2Pos: new THREE.Vector3(0, dA + 0.5, -13.5), barrelPos: new THREE.Vector3(0, 1.1, 1.5), muzzleZ: 7.0, triple: 0.8,
+    mgPos: new THREE.Vector3(0, dH + 8.12, 2.2), mgMuzzle: new THREE.Vector3(0, 0.52, 1.68),
+    radarPos: new THREE.Vector3(0, dH + 12.4, -0.1), eyePos: null
+  };
+}
+
+// 항공모함: 넓은 비행갑판(옆으로 조금 튀어나옴), 오른쪽 함교탑(아일랜드), 갑판 표시, 세워 둔 드론
+function buildCarrierModel() {
+  const m = MODELS.carrier, pal = PAL.carrier;
+  const hull = new GeoBuilder(), mg = new GeoBuilder(), radar = new GeoBuilder();
+  addHull(hull, m, pal);
+  const dH = deckYAt(m, 0), fy = dH + 2.6, hw = 5.6, z0 = -22.6, z1 = 21.0, white = sRGB(0xd9dde0), yel = sRGB(0xe0b020);
+  // 격납고 벽(선체 위에서 비행갑판을 받친다)과 비행갑판
+  const c0 = hull.mark();
+  hull.loft(chamferRect(4.3, -21.5, 17.5, 1.2), chamferRect(4.4, -21.8, 18.5, 1.2), dH, fy - 0.3, pal.hull, false);
+  hull.shade(c0, dH, dH + 1.2, 0.7);
+  hull.loft(chamferRect(hw, z0, z1, 2.2), chamferRect(hw, z0, z1, 2.2), fy - 0.3, fy, pal.deck, true);
+  hull.box(0.02, 0.5, 30, 4.32, dH + 1.3, -2, pal.dark); hull.box(0.02, 0.5, 30, -4.32, dH + 1.3, -2, pal.dark);   // 격납고 옆 개구부
+  // 갑판 표시: 가운데 점선, 가장자리 선, 착륙 지점 원, 승강기 테두리
+  for (let z = -18; z < 18; z += 3.2) hull.box(0.14, 0.01, 1.6, 0.6, fy + 0.005, z, white);
+  for (const sd of [1, -1]) hull.box(0.08, 0.01, 40, sd * (hw - 0.45), fy + 0.005, -1, white);
+  for (const z of [-12, -4, 4]) hull.cyl(1.4, 1.4, 0.012, 14, 0.6, fy + 0.006, z, yel);
+  hull.box(3.2, 0.01, 3.2, -3.2, fy + 0.004, 9.5, pal.hull2);
+  hull.box(3.2, 0.01, 3.2, 3.4, fy + 0.004, -15, pal.hull2);
+  hull.box(1.4, 0.14, 0.6, 0.6, fy + 0.07, -21.6, pal.dark);                                     // 착함 장치
+  // 함교탑: 오른쪽(배 기준 -x) 가장자리, 2층, 창, 굴뚝, 마스트와 레이더
+  const ix = -4.3, c1 = hull.mark();
+  hull.loft(offPts(chamferRect(0.9, -6.5, 1.5, 0.3), ix), offPts(chamferRect(0.85, -6.3, 1.2, 0.28), ix), fy, fy + 3.2, pal.cabin, true);
+  hull.loft(offPts(chamferRect(0.75, -3.5, 1.6, 0.25), ix), offPts(chamferRect(0.7, -3.3, 1.3, 0.22), ix), fy + 3.2, fy + 4.8, pal.cabin, true);
+  hull.shade(c1, fy, fy + 1.2, 0.78);
+  hull.box(1.42, 0.4, 0.02, ix, fy + 4.3, 1.52, pal.glass, -0.2);
+  for (const sd of [1, -1]) hull.box(0.02, 0.35, 4.4, ix + sd * 0.72, fy + 4.3, -0.9, pal.glass);
+  hull.loft(offPts(chamferRect(0.6, -6.2, -4.4, 0.2), ix), offPts(chamferRect(0.55, -6.3, -4.6, 0.18), ix), fy + 3.2, fy + 5.4, pal.cabin, false);
+  hull.loft(offPts(chamferRect(0.55, -6.3, -4.6, 0.18), ix), offPts(chamferRect(0.5, -6.35, -4.7, 0.16), ix), fy + 5.4, fy + 5.8, pal.dark, true);
+  hull.box(1.0, 0.5, 0.04, ix, fy + 2.0, 1.52, pal.accent);
+  hull.rod(ix, fy + 4.8, -1.0, ix, fy + 9.4, -1.4, 0.12, pal.dark, 5);
+  hull.rod(ix - 1.6, fy + 7.4, -1.2, ix + 1.6, fy + 7.4, -1.2, 0.06, pal.dark, 4);
+  hull.rod(ix, fy + 9.0, -1.4, ix - 0.3, fy + 10.6, -1.9, 0.03, pal.rail, 3);
+  // 갑판에 세워 둔 드론 셋 (몸통·날개)
+  for (const [x, z] of [[2.6, 13.5], [2.6, 10.5], [-1.0, -17.5]]) {
+    hull.box(0.5, 0.42, 3.2, x, fy + 0.25, z, pal.hull2);
+    hull.box(3.0, 0.06, 0.8, x, fy + 0.35, z - 0.1, pal.dark);
+    hull.box(1.2, 0.05, 0.45, x, fy + 0.35, z - 1.4, pal.dark);
+  }
+  // 함수 장비, 계선주, 구명정 통
+  for (const sd of [1, -1]) for (let j = 0; j < 3; j++) hull.cyl(0.42, 0.42, 1.4, 8, sd * 4.62, dH + 0.6, -6 - j * 4, pal.rail, Math.PI / 2);
+  addFlag(hull, m, pal, 2.4);
+  addMG(mg, pal, 1.0);
+  radar.box(2.6, 0.2, 0.35, 0, 0, 0, pal.rail);
+  radar.box(0.3, 0.3, 0.3, 0, -0.16, 0, pal.dark);
+  return {
+    hullGeo: hull.build(), cabinGeo: null, turretGeo: null, barrelGeo: null, mgGeo: mg.build(), radarGeo: radar.build(),
+    turretPos: null, barrelPos: null, muzzleZ: 0,
+    mgPos: new THREE.Vector3(ix, fy + 4.86, 0.4), mgMuzzle: new THREE.Vector3(0, 0.52, 1.68),
+    radarPos: new THREE.Vector3(ix, fy + 8.4, -1.2), eyePos: null, deckY: fy
   };
 }
 
@@ -1081,6 +1240,9 @@ function initBoatAssets() {
   TEMPLATES.misboat = buildFastModel('misboat');
   TEMPLATES.minelayer = buildGunboatModel('minelayer');
   TEMPLATES.sub = buildSubModel();
+  TEMPLATES.battleship = buildBattleshipModel();
+  TEMPLATES.carrier = buildCarrierModel();
+  TEMPLATES.bigsub = buildSubModel('bigsub');
   TEMPLATES.supply = buildSupplyModel();
   playerMat = skinMaterial();
 }
@@ -1099,6 +1261,7 @@ function makeSpec(c) {
 }
 const SPECS = { player: makeSpec(CONFIG.player), fast: makeSpec(CONFIG.enemy.fast), gunboat: makeSpec(CONFIG.enemy.gunboat), boss: makeSpec(CONFIG.enemy.boss),
   misboat: makeSpec(CONFIG.enemy.misboat), minelayer: makeSpec(CONFIG.enemy.minelayer), sub: makeSpec(CONFIG.enemy.sub),
+  battleship: makeSpec(CONFIG.enemy.battleship), carrier: makeSpec(CONFIG.enemy.carrier), bigsub: makeSpec(CONFIG.enemy.bigsub),
   supply: makeSpec({ health: 400, maxSpeed: 10, reverseSpeed: 3, accel: 3, brake: 3, dragLinear: 0.10, throttleResponse: 1.0, turnRate: 0.35, turnRefSpeed: 6, yawResponse: 1.0,
     sideGrip: 5.5, turnDrag: 0.12, bankAngle: 0.05, bowLift: 0.02, turretSlew: 1, sprayRate: 160 }) };
 // 격노한 기함: 더 빠르고, 미사일을 더 자주 더 많이, 함포도 더 자주 쏜다
@@ -1113,7 +1276,7 @@ SPECS.bossRage = (function () {
  * ========================================================================== */
 let player = null;
 const enemies = [];                           // 이번 웨이브에 나와 있는 적 (가라앉는 중인 것 포함)
-const boatPool = { fast: [], gunboat: [], boss: [], misboat: [], minelayer: [], sub: [], supply: [] };   // 다 쓴 적 보트를 넣어 두었다가 다음 웨이브에 다시 쓴다
+const boatPool = { fast: [], gunboat: [], boss: [], misboat: [], minelayer: [], sub: [], supply: [], battleship: [], carrier: [], bigsub: [] };   // 다 쓴 적 보트를 넣어 두었다가 다음 웨이브에 다시 쓴다
 
 // 항해등 하나: 멀리서도 보이게 빛 번짐 그림을 쓴다 (안개를 받지 않음)
 let navTex = null;
@@ -1140,7 +1303,7 @@ function envBoats(E) {
 
 function Boat(kind) {
   const T = TEMPLATES[kind];
-  this.kind = kind; this.isPlayer = kind === 'player';
+  this.kind = kind; this.isPlayer = kind === 'player'; this.isBoss = !!BOSS_KINDS[kind];
   this.M0 = MODELS[kind]; this.M = Object.assign({}, this.M0); this.vs = 1;     // M: 지금 크기 배율(vs)을 곱한 치수 (멀리 있는 적은 커 보이게)
   this.tpl = T; this.S = SPECS[kind];
   this.meshes = [];
@@ -1513,19 +1676,19 @@ Boat.prototype.slam = function (hit, lod) {
 // 격파: 폭발하고 그을린 잔해가 된다
 Boat.prototype.kill = function () {
   this.alive = false; this.hp = 0; this.sinkT = 0;
-  this.sinkDur = this.kind === 'boss' ? 20 : (this.kind === 'gunboat' ? 13 : 9.5);
+  this.sinkDur = this.isBoss ? 20 : (this.kind === 'gunboat' ? 13 : 9.5);
   this.sinkSide = rnd() < 0.5 ? -1 : 1; this.sinkBow = rr(-1, 1);
   this.inThrottle = 0; this.inSteer = 0; this.boosting = false;
   for (let i = 0; i < this.meshes.length; i++) { this.meshes[i].material = wreckMat; this.meshes[i].visible = true; }
-  fxExplosion(this.x, this.y + 1.2, this.z, this.kind === 'boss' ? 2.6 : (this.kind === 'gunboat' ? 1.5 : 1.1));
+  fxExplosion(this.x, this.y + 1.2, this.z, this.isBoss ? 2.6 : (this.kind === 'gunboat' ? 1.5 : 1.1));
 };
 
 // 가라앉는 동안 불과 검은 연기를 낸다
 Boat.prototype.emitBurn = function (dt, lod) {
   const k = this.sinkT / this.sinkDur;
   if (k > 0.82 || lod <= 0) return;
-  const M = this.M, sc = this.kind === 'boss' ? 2.0 : (this.kind === 'gunboat' ? 1.35 : 1);
-  if (this.kind === 'boss' && k < 0.6 && rnd() < dt * 1.6) {
+  const M = this.M, sc = this.isBoss ? 2.0 : (this.kind === 'gunboat' ? 1.35 : 1);
+  if (this.isBoss && k < 0.6 && rnd() < dt * 1.6) {
     // 가라앉는 보스에서 연달아 터지는 폭발
     const o = rr(-0.4, 0.4) * M.L, s0 = Math.sin(this.heading), c0 = Math.cos(this.heading);
     fxExplosion(this.x + s0 * o, this.root.position.y + rr(1, 4), this.z + c0 * o, rr(0.8, 1.4));

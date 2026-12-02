@@ -287,11 +287,11 @@ function upgWaveStart() {
 
 function upgOnKill(b) {
   const v = CONFIG.cards.v;
-  if (un('loot') && b.kind !== 'boss' && rnd() < v.lootP * un('loot')) spawnCrate(b.x, b.z);     // 전리품 상자
+  if (un('loot') && !b.isBoss && rnd() < v.lootP * un('loot')) spawnCrate(b.x, b.z);     // 전리품 상자
   if (un('chain')) Upg.chainQ.push({ x: b.x, z: b.z, t: 0.25 });
   if (un('haste')) { const was = Upg.hasteT > 0; Upg.hasteT = v.hasteT; if (!was) upgApply(); }
   if (un('combo')) { Upg.comboN = Math.min(v.comboMax, Upg.comboN + 1); Upg.comboT = v.comboT; }
-  if (b.kind === 'boss') for (let k = 0; k < v.bossLoot * un('bossLoot'); k++) spawnCrate(b.x + rr(-30, 30), b.z + rr(-30, 30));
+  if (b.isBoss) for (let k = 0; k < v.bossLoot * un('bossLoot'); k++) spawnCrate(b.x + rr(-30, 30), b.z + rr(-30, 30));
   if (Upg.focusTgt === b) { Upg.focusTgt = null; Upg.focusN = 0; }
 }
 
@@ -307,7 +307,7 @@ function upgDealMul(b) {
     if (d < v.nearR) m += v.near * un('near');
     if (d > v.farR) m += v.far * un('far');
   }
-  if (b.kind === 'boss') m += v.bossHunt * un('bossHunt');
+  if (b.isBoss) m += v.bossHunt * un('bossHunt');
   if (b.kind === 'fast' || b.kind === 'misboat') m += v.fastHunt * un('fastHunt');
   if (un('focus') && Upg.focusTgt === b) m += v.focus * Math.min(v.focusMax, Upg.focusN) * un('focus');
   if (un('combo')) m += v.combo * Upg.comboN * un('combo');
@@ -460,7 +460,7 @@ function upgAfterHit(b) {
     if (Upg.focusTgt !== b) { Upg.focusTgt = b; Upg.focusN = 0; }
     Upg.focusN++; Upg.focusT = 0;
   }
-  if (un('executioner') && b.alive && b.kind !== 'boss' && b.hp > 0 && b.hp < b.maxHp * v.killAt * Math.min(2, un('executioner'))) {
+  if (un('executioner') && b.alive && !b.isBoss && b.hp > 0 && b.hp < b.maxHp * v.killAt * Math.min(2, un('executioner'))) {
     fxExplosion(b.x, b.y + 1.5, b.z, 0.9);
     b.hp = 0;
   }

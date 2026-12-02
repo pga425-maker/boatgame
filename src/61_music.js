@@ -107,7 +107,7 @@ const Music = {
     let want = 'off';
     if (Game.state === 'play' || Game.state === 'pause' || Game.state === 'cards') {
       want = 'calm';
-      for (let i = 0; i < enemies.length; i++) { const b = enemies[i]; if (b.kind === 'boss' && b.alive) { want = b.enraged ? 'rage' : 'boss'; break; } }
+      for (let i = 0; i < enemies.length; i++) { const b = enemies[i]; if (b.isBoss && b.alive) { want = b.enraged ? 'rage' : 'boss'; break; } }
     } else if (Game.state === 'menu' || Game.state === 'start') want = 'calm';
     if (want !== this.mode) {
       // 바뀔 때: 지금 소리를 짧게 줄이고 새 음악을 다음 박에서 시작한다

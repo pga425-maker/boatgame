@@ -130,12 +130,12 @@ const Hud = {
     if (DIFF().label !== this.lDiff) { this.lDiff = DIFF().label; E.diff.textContent = this.lDiff; }
     // 보스 체력바
     let boss = null;
-    for (let i = 0; i < enemies.length; i++) if (enemies[i].alive && enemies[i].kind === 'boss') { boss = enemies[i]; break; }
+    for (let i = 0; i < enemies.length; i++) if (enemies[i].alive && enemies[i].isBoss) { boss = enemies[i]; break; }
     bossRef = boss;
     const sup = !boss && Special.supply && Special.supply.alive && !Special.supply.sailAway ? Special.supply : null, bbar = boss || sup;
     if (!!bbar !== this.lBossOn) { this.lBossOn = !!bbar; E.bossbar.classList.toggle("off", !bbar); }
-    const rage = !!(boss && boss.enraged), bk = sup ? 2 : (rage ? 1 : 0);
-    if (bk !== this.lRage) { this.lRage = bk; E.bossbar.classList.toggle('rage', rage); E.bossbar.classList.toggle('ally', !!sup); E.bossbar.querySelector('.lbl').textContent = sup ? '아군 보급선 · 지켜 주세요' : (rage ? '적 기함 · 격노' : '적 기함'); }
+    const rage = !!(boss && boss.enraged), bk = sup ? 2 : (rage ? 1 : (boss ? boss.kind : 0));
+    if (bk !== this.lRage) { this.lRage = bk; E.bossbar.classList.toggle('rage', rage); E.bossbar.classList.toggle('ally', !!sup); E.bossbar.querySelector('.lbl').textContent = sup ? '아군 보급선 · 지켜 주세요' : (rage ? '적 기함 · 격노' : (boss ? BOSS_INFO[boss.kind][0] : '적 기함')); }
     if (sup) { const bh = Math.ceil(sup.hp); if (bh !== this.lBossHp) { this.lBossHp = bh; E.bosshp.textContent = bh; E.bossfill.style.transform = 'scaleX(' + clamp(sup.hp / sup.maxHp, 0, 1) + ')'; } }
     if (boss) {
       const bh = Math.ceil(boss.hp);
@@ -321,7 +321,7 @@ const Hud = {
           ang = Math.atan2(dy, dx);
         }
         if (!M.on) { M.on = true; M.el.classList.add('on'); }
-        const boss = e.kind === 'boss', cls = e.air ? 'air' : (d > CONFIG.mg.range ? 'far' : '');     // 사거리 밖은 회색, 하늘 적은 하늘색
+        const boss = !!e.isBoss, cls = e.air ? 'air' : (d > CONFIG.mg.range ? 'far' : '');     // 사거리 밖은 회색, 하늘 적은 하늘색
         if (boss !== M.boss) { M.boss = boss; M.el.classList.toggle('boss', boss); }
         if (cls !== M.cls) { if (M.cls) M.el.classList.remove(M.cls); if (cls) M.el.classList.add(cls); M.cls = cls; }
         M.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
@@ -431,7 +431,7 @@ const Hud = {
       // 적: 살짝 빛나는 빨간 점, 기함은 더 큰 원. 나를 쫓는 적은 진하게, 아직 못 본 적은 흐리게, 격노한 기함은 깜빡인다
       let al = e.ai.state !== 0 ? 1 : 0.5;
       if (e.enraged) al *= 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(now * 10));
-      radarDot(c, x0, y0, (e.kind === 'boss' ? 5.5 : 2.6) * (sc < 1 ? 0.8 : 1), al, e.kind === 'boss', now + i);
+      radarDot(c, x0, y0, (e.isBoss ? 5.5 : 2.6) * (sc < 1 ? 0.8 : 1), al, !!e.isBoss, now + i);
     }
     // 하늘 적: 빨간 세모 (헬기는 크게, 드론은 작게). 진행 방향을 가리킨다
     for (let i = 0; i < airs.length; i++) {

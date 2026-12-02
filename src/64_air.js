@@ -117,7 +117,7 @@ function airSpawn(kind, x, z, n) {
   a.st = 'in'; a.t = rnd() * 10; a.ph = rnd() * TAU; a.fireT = rr(1, 2); a.burst = 0; a.rocketT = rr(C.rocketEvery ? C.rocketEvery[0] : 5, 12); a.rocketN = 0; a.rocketDT = 0;
   a.orbitR = C.orbit ? rr(C.orbit[0], C.orbit[1]) : 0; a.orbitDir = rnd() < 0.5 ? 1 : -1; a.orbitT = rr(8, 14);
   a.lastX = player.x; a.lastZ = player.z; a.lost = false; a.flare = null; a.flareSet = null; a.errX = 0; a.errZ = 0; a.errT = 0; a.beepT = 0; a.downT = 0; a.trail = 0;
-  a.root.visible = true; a.body.visible = true;
+  a.root.visible = true; a.body.visible = true; a.home = null;    // home: 띄운 항공모함 (있으면)
   airs.push(a);
   return a;
 }

@@ -166,7 +166,7 @@ function mineCluster(range) {
   return { x: sx / bn, z: sz / bn, n: bn };
 }
 // 아이템 피해: 맞은 적 최대 체력의 비율 (기함은 따로)
-function itemFrac(b, frac, bossFrac) { return b.maxHp * (b.kind === 'boss' ? bossFrac : frac); }
+function itemFrac(b, frac, bossFrac) { return b.maxHp * (b.isBoss ? bossFrac : frac); }
 
 // 기뢰: (vx, vz) 방향으로 움직이는 무리의 길목에 진행 방향을 가로지르는 두 줄로 깐다. 움직임이 없으면 고리 모양
 function layMines(x, z, vx, vz, ringR) {
@@ -396,7 +396,7 @@ function nukeDetonate(x, z, t, sx, sz) {
     const b = enemies[i];
     if (!b.alive) continue;
     const dd = Math.max(0, Math.hypot(b.x - x, b.z - z) - b.M.L * 0.3);
-    if (dd < N.r) damageBoat(b, b.kind === 'boss' ? b.maxHp * N.bossFrac : 1e9, sx, sz, true);
+    if (dd < N.r) damageBoat(b, b.isBoss ? b.maxHp * N.bossFrac : 1e9, sx, sz, true);
   }
 }
 

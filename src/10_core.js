@@ -186,7 +186,7 @@ const CONFIG = {
   },
   // 멀리 있는 적을 화면에서 잘 보이게 키운다: near(m) 안은 실제 크기, far(m)부터 max배, 그 사이는 거리에 따라 점점 커진다
   // 맞는 판정과 폭발 범위 판정도 보이는 크기를 따른다. 가까이 오면 실제 크기로 돌아와서 내 배보다 커 보이지 않는다
-  enlarge: { near: 100, far: 650, max: { fast: 2.6, misboat: 2.6, gunboat: 2.2, minelayer: 2.2, sub: 2.2, boss: 1.5 } },
+  enlarge: { near: 100, far: 650, max: { fast: 2.6, misboat: 2.6, gunboat: 2.2, minelayer: 2.2, sub: 2.2, boss: 1.5, battleship: 1.45, carrier: 1.4, bigsub: 1.6 } },
 
   // 사격 컴퓨터: 락온하지 않아도 조준점이 적 배 위에 있으면 쏠 때마다 이 확률로 탄이 그 배를 따라가 맞는다 (기관총·함포)
   fcs: {
@@ -357,7 +357,7 @@ const CONFIG = {
   mg: {
     rate: 13,             // 초당 발사 수
     damage: 3,            // 한 발 데미지
-    armor: { fast: 1.0, misboat: 1.0, gunboat: 0.7, minelayer: 0.7, sub: 0.7, boss: 0.45 },   // 장갑: 배 종류별로 기관총 데미지가 들어가는 비율 (함포·미사일·아이템은 그대로)
+    armor: { fast: 1.0, misboat: 1.0, gunboat: 0.7, minelayer: 0.7, sub: 0.7, boss: 0.45, battleship: 0.3, carrier: 0.5, bigsub: 0.6 },   // 장갑: 배 종류별로 기관총 데미지가 들어가는 비율 (함포·미사일·아이템은 그대로)
     speed: 400,           // 탄속
     spread: 0.014,        // 탄 퍼짐 (rad)
     range: 800,           // 사거리
@@ -462,6 +462,46 @@ const CONFIG = {
       missileRange: 520,      // 미사일을 쏘는 거리
       // 기함 격노: 체력이 at 아래로 떨어지는 순간 한 번. 연출을 보여 주는 invulnT초 동안만 무적
       rage: { at: 0.5, missileMul: 0.5, salvo: 4, speedMul: 1.2, escorts: 3, invulnT: 2, reloadMul: 0.66, escortHp: 1 }   // reloadMul: 함포 장전 시간 배율 (4.4초 → 2.9초)
+    },
+    // ---- 새 보스 (체력은 기함 체력 × hpMul). 보스 웨이브마다 rounds.bossCycle 순서로 돌아가며 나온다 ----
+    // 전함: 아주 단단하고 느리다. 큰 주포 6발 일제 사격을 하기 전에 떨어질 자리를 붉은 원으로 알려 준다.
+    //   약점: salvoRange[0]보다 가까우면 주포를 못 쏜다. 뒤(함미 쪽 rearArc 안)에서 맞으면 rearMul배 피해
+    battleship: {
+      health: 1000, hpMul: 1.25,
+      maxSpeed: 12, reverseSpeed: 3, accel: 3.4, brake: 3.4, dragLinear: 0.10, throttleResponse: 1.1,
+      turnRate: 0.36, turnRefSpeed: 7, yawResponse: 1.1, sideGrip: 5.8, turnDrag: 0.12, bankAngle: 0.05, bowLift: 0.02,
+      turretSlew: 0.8, sprayRate: 210,
+      mgDamage: 1.6, mgRate: 11, mgSpeed: 320, mgRange: 600, burst: [8, 12], burstPause: [1.0, 1.8],
+      orbit: [260, 360],
+      salvoEvery: [9, 12],    // 주포 일제 사격 간격(초)
+      salvoWarn: 2.2,         // 붉은 원으로 알린 뒤 쏘기까지의 시간
+      salvoShells: 6, salvoDamage: 12, salvoSplash: 9, salvoRadius: 13, salvoSpread: 18,   // 포탄 수·직격·범위 피해·폭발 반경·떨어지는 범위(m)
+      salvoRange: [150, 760], salvoLead: 0.55,   // 쏘는 거리 범위, 내 움직임을 앞서 겨누는 정도 (1이면 그대로 가면 맞는 자리)
+      shellSpeed: 120, shellGravity: 22,
+      rearArc: 0.6, rearMul: 1.6
+    },
+    // 항공모함: 함포가 없고 근접 기관총만. 몇 초마다 갑판에서 드론(가끔 헬기)을 띄운다.
+    //   약점: 띄우는 동안(openT초) 갑판이 열려 openMul배 피해. 격침하면 띄운 항공기가 모두 추락
+    carrier: {
+      health: 1000, hpMul: 0.9,
+      maxSpeed: 11, reverseSpeed: 3, accel: 3.2, brake: 3.2, dragLinear: 0.10, throttleResponse: 1.0,
+      turnRate: 0.34, turnRefSpeed: 7, yawResponse: 1.0, sideGrip: 5.8, turnDrag: 0.12, bankAngle: 0.04, bowLift: 0.02,
+      turretSlew: 1.1, sprayRate: 220,
+      mgDamage: 1.5, mgRate: 14, mgSpeed: 320, mgRange: 600, burst: [10, 16], burstPause: [1.2, 2.0],
+      orbit: [320, 440],
+      launchEvery: [13, 17], launchN: 2, heliEvery: 3, airMax: 6, openT: 3.5, openMul: 2.0
+    },
+    // 대형 잠수함: 물속(무적)을 빠르게 돌다가 떠오르기 surfWarn초 전 거품 고리로 알린 뒤 떠올라 어뢰를 부채꼴로 쏜다.
+    //   약점: 떠 있는 upTime초 동안만 맞는다. 잠수 중에는 물거품 자국이 따라오므로 어디서 떠오를지 짐작할 수 있다
+    bigsub: {
+      health: 1000, hpMul: 0.75,
+      maxSpeed: 15, reverseSpeed: 4, accel: 4.5, brake: 4.5, dragLinear: 0.10, throttleResponse: 1.3,
+      turnRate: 0.5, turnRefSpeed: 8, yawResponse: 1.3, sideGrip: 5.2, turnDrag: 0.14, bankAngle: 0.06, bowLift: 0.02,
+      turretSlew: 1.4, sprayRate: 160,
+      mgDamage: 1.6, mgRate: 10, mgSpeed: 300, mgRange: 450, burst: [6, 10], burstPause: [1.0, 1.8],
+      orbit: [260, 380],
+      downTime: [7, 10], upTime: 8, depth: 7, surfWarn: 2.5,
+      torpDamage: 16, torpSpeed: 34, torpCount: 5, torpFan: 0.11, torpVolleys: 2
     }
   },
   ai: {
@@ -501,6 +541,8 @@ const CONFIG = {
     bossEscorts: 4,       // 첫 보스와 함께 나오는 호위 고속정 수 (보스마다 1척씩 늘어남)
     bossEscortsMax: 7,
     bossGrowPow: 0.7,     // 보스 체력이 일반 적 체력 증가를 따라가는 정도 (1이면 같게, 낮을수록 천천히)
+    // 보스 웨이브 순서 (3, 6, 9...번째마다 하나씩, 끝나면 처음부터). boss = 격노하는 기함, boss:calm = 격노 없이 호위가 많은 기함
+    bossCycle: ['boss', 'battleship', 'carrier', 'boss:calm', 'bigsub'],
     // 새 적: from 웨이브부터 1척, every 웨이브마다 1척씩 더 (최대 max). 그만큼 고속정 자리를 대신한다
     specials: { misboat: { from: 2, every: 3, max: 4 }, minelayer: { from: 5, every: 8, max: 2 }, sub: { from: 4, every: 4, max: 3 } }
   },

@@ -1172,7 +1172,7 @@ const CONFIG = {
   },
   // 멀리 있는 적을 화면에서 잘 보이게 키운다: near(m) 안은 실제 크기, far(m)부터 max배, 그 사이는 거리에 따라 점점 커진다
   // 맞는 판정과 폭발 범위 판정도 보이는 크기를 따른다. 가까이 오면 실제 크기로 돌아와서 내 배보다 커 보이지 않는다
-  enlarge: { near: 100, far: 650, max: { fast: 2.6, misboat: 2.6, gunboat: 2.2, minelayer: 2.2, sub: 2.2, boss: 1.5 } },
+  enlarge: { near: 100, far: 650, max: { fast: 2.6, misboat: 2.6, gunboat: 2.2, minelayer: 2.2, sub: 2.2, boss: 1.5, battleship: 1.45, carrier: 1.4, bigsub: 1.6 } },
 
   // 사격 컴퓨터: 락온하지 않아도 조준점이 적 배 위에 있으면 쏠 때마다 이 확률로 탄이 그 배를 따라가 맞는다 (기관총·함포)
   fcs: {
@@ -1343,7 +1343,7 @@ const CONFIG = {
   mg: {
     rate: 13,             // 초당 발사 수
     damage: 3,            // 한 발 데미지
-    armor: { fast: 1.0, misboat: 1.0, gunboat: 0.7, minelayer: 0.7, sub: 0.7, boss: 0.45 },   // 장갑: 배 종류별로 기관총 데미지가 들어가는 비율 (함포·미사일·아이템은 그대로)
+    armor: { fast: 1.0, misboat: 1.0, gunboat: 0.7, minelayer: 0.7, sub: 0.7, boss: 0.45, battleship: 0.3, carrier: 0.5, bigsub: 0.6 },   // 장갑: 배 종류별로 기관총 데미지가 들어가는 비율 (함포·미사일·아이템은 그대로)
     speed: 400,           // 탄속
     spread: 0.014,        // 탄 퍼짐 (rad)
     range: 800,           // 사거리
@@ -1448,6 +1448,46 @@ const CONFIG = {
       missileRange: 520,      // 미사일을 쏘는 거리
       // 기함 격노: 체력이 at 아래로 떨어지는 순간 한 번. 연출을 보여 주는 invulnT초 동안만 무적
       rage: { at: 0.5, missileMul: 0.5, salvo: 4, speedMul: 1.2, escorts: 3, invulnT: 2, reloadMul: 0.66, escortHp: 1 }   // reloadMul: 함포 장전 시간 배율 (4.4초 → 2.9초)
+    },
+    // ---- 새 보스 (체력은 기함 체력 × hpMul). 보스 웨이브마다 rounds.bossCycle 순서로 돌아가며 나온다 ----
+    // 전함: 아주 단단하고 느리다. 큰 주포 6발 일제 사격을 하기 전에 떨어질 자리를 붉은 원으로 알려 준다.
+    //   약점: salvoRange[0]보다 가까우면 주포를 못 쏜다. 뒤(함미 쪽 rearArc 안)에서 맞으면 rearMul배 피해
+    battleship: {
+      health: 1000, hpMul: 1.25,
+      maxSpeed: 12, reverseSpeed: 3, accel: 3.4, brake: 3.4, dragLinear: 0.10, throttleResponse: 1.1,
+      turnRate: 0.36, turnRefSpeed: 7, yawResponse: 1.1, sideGrip: 5.8, turnDrag: 0.12, bankAngle: 0.05, bowLift: 0.02,
+      turretSlew: 0.8, sprayRate: 210,
+      mgDamage: 1.6, mgRate: 11, mgSpeed: 320, mgRange: 600, burst: [8, 12], burstPause: [1.0, 1.8],
+      orbit: [260, 360],
+      salvoEvery: [9, 12],    // 주포 일제 사격 간격(초)
+      salvoWarn: 2.2,         // 붉은 원으로 알린 뒤 쏘기까지의 시간
+      salvoShells: 6, salvoDamage: 12, salvoSplash: 9, salvoRadius: 13, salvoSpread: 18,   // 포탄 수·직격·범위 피해·폭발 반경·떨어지는 범위(m)
+      salvoRange: [150, 760], salvoLead: 0.55,   // 쏘는 거리 범위, 내 움직임을 앞서 겨누는 정도 (1이면 그대로 가면 맞는 자리)
+      shellSpeed: 120, shellGravity: 22,
+      rearArc: 0.6, rearMul: 1.6
+    },
+    // 항공모함: 함포가 없고 근접 기관총만. 몇 초마다 갑판에서 드론(가끔 헬기)을 띄운다.
+    //   약점: 띄우는 동안(openT초) 갑판이 열려 openMul배 피해. 격침하면 띄운 항공기가 모두 추락
+    carrier: {
+      health: 1000, hpMul: 0.9,
+      maxSpeed: 11, reverseSpeed: 3, accel: 3.2, brake: 3.2, dragLinear: 0.10, throttleResponse: 1.0,
+      turnRate: 0.34, turnRefSpeed: 7, yawResponse: 1.0, sideGrip: 5.8, turnDrag: 0.12, bankAngle: 0.04, bowLift: 0.02,
+      turretSlew: 1.1, sprayRate: 220,
+      mgDamage: 1.5, mgRate: 14, mgSpeed: 320, mgRange: 600, burst: [10, 16], burstPause: [1.2, 2.0],
+      orbit: [320, 440],
+      launchEvery: [13, 17], launchN: 2, heliEvery: 3, airMax: 6, openT: 3.5, openMul: 2.0
+    },
+    // 대형 잠수함: 물속(무적)을 빠르게 돌다가 떠오르기 surfWarn초 전 거품 고리로 알린 뒤 떠올라 어뢰를 부채꼴로 쏜다.
+    //   약점: 떠 있는 upTime초 동안만 맞는다. 잠수 중에는 물거품 자국이 따라오므로 어디서 떠오를지 짐작할 수 있다
+    bigsub: {
+      health: 1000, hpMul: 0.75,
+      maxSpeed: 15, reverseSpeed: 4, accel: 4.5, brake: 4.5, dragLinear: 0.10, throttleResponse: 1.3,
+      turnRate: 0.5, turnRefSpeed: 8, yawResponse: 1.3, sideGrip: 5.2, turnDrag: 0.14, bankAngle: 0.06, bowLift: 0.02,
+      turretSlew: 1.4, sprayRate: 160,
+      mgDamage: 1.6, mgRate: 10, mgSpeed: 300, mgRange: 450, burst: [6, 10], burstPause: [1.0, 1.8],
+      orbit: [260, 380],
+      downTime: [7, 10], upTime: 8, depth: 7, surfWarn: 2.5,
+      torpDamage: 16, torpSpeed: 34, torpCount: 5, torpFan: 0.11, torpVolleys: 2
     }
   },
   ai: {
@@ -1487,6 +1527,8 @@ const CONFIG = {
     bossEscorts: 4,       // 첫 보스와 함께 나오는 호위 고속정 수 (보스마다 1척씩 늘어남)
     bossEscortsMax: 7,
     bossGrowPow: 0.7,     // 보스 체력이 일반 적 체력 증가를 따라가는 정도 (1이면 같게, 낮을수록 천천히)
+    // 보스 웨이브 순서 (3, 6, 9...번째마다 하나씩, 끝나면 처음부터). boss = 격노하는 기함, boss:calm = 격노 없이 호위가 많은 기함
+    bossCycle: ['boss', 'battleship', 'carrier', 'boss:calm', 'bigsub'],
     // 새 적: from 웨이브부터 1척, every 웨이브마다 1척씩 더 (최대 max). 그만큼 고속정 자리를 대신한다
     specials: { misboat: { from: 2, every: 3, max: 4 }, minelayer: { from: 5, every: 8, max: 2 }, sub: { from: 4, every: 4, max: 3 } }
   },
@@ -3075,8 +3117,14 @@ const MODELS = {
   misboat: { L: 11.4, B: 3.3, draft: 0.58, free: 1.00, bowRise: 0.55, bulwark: 0.14, rake: 0.9, topY: 2.6, lift: 0.19 },
   minelayer: { L: 18.0, B: 5.6, draft: 1.00, free: 1.55, bowRise: 0.40, bulwark: 0.28, rake: 1.1, topY: 4.6, lift: 0.10 },
   sub:     { L: 24.0, B: 3.4, draft: 1.60, free: 0.55, bowRise: 0.12, bulwark: 0.02, rake: 2.4, topY: 4.2, lift: 0.02 },
-  supply:  { L: 30.0, B: 7.2, draft: 1.50, free: 2.10, bowRise: 0.30, bulwark: 0.30, rake: 1.6, topY: 8.5, lift: 0.04 }
+  supply:  { L: 30.0, B: 7.2, draft: 1.50, free: 2.10, bowRise: 0.30, bulwark: 0.30, rake: 1.6, topY: 8.5, lift: 0.04 },
+  // 새 보스 셋: 전함, 항공모함, 대형 잠수함(잠수함 모양을 1.4배로 키운 것)
+  battleship: { L: 40.0, B: 9.4, draft: 1.90, free: 2.60, bowRise: 0.36, bulwark: 0.30, rake: 2.2, topY: 11.5, lift: 0.03 },
+  carrier: { L: 46.0, B: 9.0, draft: 1.90, free: 2.90, bowRise: 0.22, bulwark: 0.30, rake: 2.0, topY: 12.5, lift: 0.03 },
+  bigsub:  { L: 33.6, B: 4.76, draft: 2.24, free: 0.77, bowRise: 0.12, bulwark: 0.03, rake: 3.36, topY: 5.9, lift: 0.02 }
 };
+// 보스로 다루는 배 종류 (체력바·보상·레이더 표시 등)
+const BOSS_KINDS = { boss: 1, battleship: 1, carrier: 1, bigsub: 1 };
 
 // 색으로 편을 구분한다: 플레이어는 밝은 회청색에 파란 띠, 적은 어두운 선체에 붉은 띠
 const PAL = {
@@ -3114,6 +3162,21 @@ const PAL = {
     hull: sRGB(0x2c4a6e), hull2: sRGB(0x263f5e), bottom: sRGB(0x7a2a22), deck: sRGB(0x5b6168), trim: sRGB(0xe9edf0),
     cabin: sRGB(0xe6e9ec), roof: sRGB(0xd2d7db), glass: sRGB(0x0b1a26), gun: sRGB(0x6c767e), turret: sRGB(0x949ea6),
     dark: sRGB(0x23292e), accent: sRGB(0x3fbf6a), rail: sRGB(0xd5dbdf)
+  },
+  battleship: {
+    hull: sRGB(0x363c44), hull2: sRGB(0x2d3239), bottom: sRGB(0x5a1712), deck: sRGB(0x4a4239), trim: sRGB(0xd8362b),
+    cabin: sRGB(0x454b53), roof: sRGB(0x383d44), glass: sRGB(0x070b10), gun: sRGB(0x2a2e33), turret: sRGB(0x3f454d),
+    dark: sRGB(0x141618), accent: sRGB(0xd8362b), rail: sRGB(0x737980)
+  },
+  carrier: {
+    hull: sRGB(0x3d434a), hull2: sRGB(0x343a40), bottom: sRGB(0x5a1712), deck: sRGB(0x2b2e31), trim: sRGB(0xd8362b),
+    cabin: sRGB(0x4b5158), roof: sRGB(0x3d4248), glass: sRGB(0x070b10), gun: sRGB(0x2a2e33), turret: sRGB(0x41474e),
+    dark: sRGB(0x141618), accent: sRGB(0xd8362b), rail: sRGB(0x737980)
+  },
+  bigsub: {
+    hull: sRGB(0x1b1f22), hull2: sRGB(0x16191c), bottom: sRGB(0x0e1012), deck: sRGB(0x202428), trim: sRGB(0xb3302a),
+    cabin: sRGB(0x22262a), roof: sRGB(0x1a1d20), glass: sRGB(0x070b10), gun: sRGB(0x2a2d30), turret: sRGB(0x2c3034),
+    dark: sRGB(0x0d0f10), accent: sRGB(0xd8362b), rail: sRGB(0x5d6266)
   },
   boss: {
     hull: sRGB(0x2c3036), hull2: sRGB(0x24282d), bottom: sRGB(0x5a1712), deck: sRGB(0x3a3d40), trim: sRGB(0xd8362b),
@@ -4078,8 +4141,8 @@ function thinFog(mat) {
 }
 
 // 잠수함: 길고 낮은 선체에 함교탑(세일), 잠망경
-function buildSubModel() {
-  const m = MODELS.sub, pal = PAL.sub;
+function buildSubModel(kind) {
+  const big = kind === 'bigsub', m = MODELS.sub, pal = PAL[big ? 'bigsub' : 'sub'];
   const hull = new GeoBuilder(), mg = new GeoBuilder();
   addHull(hull, m, pal);
   const d0 = deckYAt(m, 1.5);
@@ -4097,11 +4160,149 @@ function buildSubModel() {
   hull.box(0.16, 1.6, 1.6, 0, d0 - 0.2, -10.5, pal.dark);
   hull.box(3.0, 0.12, 0.9, 0, d0 - 0.4, -10.4, pal.dark);
   hull.box(2.4, 0.08, 0.6, 0, d0 - 0.2, 5.6, pal.dark);
+  if (big) {
+    // 대형 잠수함: 세일 뒤 등에 솟은 미사일 격납부와 덮개 두 줄, 붉은 띠, 꼬리 쪽 예인 소나 통, 뱃머리 어뢰관 문
+    hull.loft(chamferRect(0.95, -6.6, -0.4, 0.45), chamferRect(0.8, -6.3, -0.7, 0.4), d0 + 0.6, d0 + 1.25, pal.hull, true);
+    for (let r = 0; r < 6; r++) for (const sd of [1, -1]) hull.box(0.6, 0.05, 0.6, sd * 0.4, d0 + 1.28, -1.3 - r * 0.85, r % 2 ? pal.hull2 : pal.dark);
+    hull.box(0.08, 0.06, 5.6, 0, d0 + 1.29, -3.5, pal.accent);
+    hull.cyl(0.18, 0.18, 1.2, 6, 0, d0 + 1.1, -11.2, pal.dark, Math.PI / 2);
+    for (const sd of [1, -1]) hull.box(0.04, 0.32, 0.5, sd * 1.15, d0 - 0.5, 6.0, pal.dark, 0, sd * 0.5, 0);
+    hull.box(0.9, 0.1, 0.5, 0, d0 + 2.95, 3.2, pal.dark);
+  }
   addMG(mg, pal, 0.4);
-  return {
+  const T = {
     hullGeo: hull.build(), cabinGeo: null, turretGeo: null, barrelGeo: null, mgGeo: mg.build(), radarGeo: null,
     turretPos: null, barrelPos: null, muzzleZ: 0,
     mgPos: new THREE.Vector3(0, d0 + 2.3, 2.0), mgMuzzle: new THREE.Vector3(0, 0.3, 0.9), radarPos: null, eyePos: null
+  };
+  if (big) { const k = MODELS.bigsub.L / MODELS.sub.L; T.hullGeo.scale(k, k, k); T.mgPos.multiplyScalar(k); }   // 같은 모양을 통째로 키운다 (치수 MODELS.bigsub와 같은 비율)
+  return T;
+}
+
+// 전함 주포: 넓은 포탑에 포신 세 개 (포구는 가운데, 쏠 때 좌우로 옮겨 가며 쏜다)
+function addTripleTurret(tur, bar, pal) {
+  tur.cyl(2.0, 2.15, 0.35, 14, 0, 0.17, 0, pal.gun);
+  tur.loft(chamferRect(1.9, -2.3, 1.7, 0.5), chamferRect(1.7, -2.15, 1.25, 0.45), 0.35, 1.75, pal.turret, true);
+  tur.box(3.1, 0.6, 0.35, 0, 0.85, 1.75, pal.gun, -0.25);
+  tur.box(0.5, 0.35, 1.0, 1.25, 1.95, -1.2, pal.dark);
+  tur.cyl(0.22, 0.22, 0.6, 8, -1.25, 1.95, -1.6, pal.dark, 0, 0, Math.PI / 2);
+  tur.box(3.4, 0.06, 0.06, 0, 0.9, -0.8, pal.trim);
+  bar.box(2.2, 0.5, 1.2, 0, 0, 0.6, pal.gun);                                   // 포신 뿌리 덮개 (셋을 하나로)
+  for (const x of [-0.8, 0, 0.8]) bar.cyl(0.14, 0.2, 6.6, 7, x, 0, 4.4, pal.dark, Math.PI / 2);
+}
+
+// 전함: 긴 둥근 선체, 앞뒤 3연장 주포, 층층이 쌓인 탑 모양 함교, 굵은 굴뚝, 옆 부포
+function buildBattleshipModel() {
+  const m = MODELS.battleship, pal = PAL.battleship;
+  const hull = new GeoBuilder(), tur = new GeoBuilder(), bar = new GeoBuilder(), mg = new GeoBuilder(), radar = new GeoBuilder();
+  addHull(hull, m, pal);
+  const dH = deckYAt(m, -2), dF = deckYAt(m, 11), dA = deckYAt(m, -13.5);
+  // 1층 갑판실과 옆 부포 받침
+  const c0 = hull.mark();
+  hull.loft(chamferRect(3.5, -9.5, 5.5, 0.7), chamferRect(3.35, -9.3, 5.0, 0.6), dH, dH + 2.2, pal.cabin, true);
+  hull.shade(c0, dH, dH + 0.9, 0.72);
+  for (const sd of [1, -1]) {
+    hull.box(0.02, 0.35, 12.5, sd * 3.43, dH + 1.4, -2, pal.glass, 0, 0, sd * 0.05);
+    for (const z of [1.5, -5.0]) {                                       // 부포: 작은 포탑과 포신 둘
+      hull.cyl(0.75, 0.8, 0.2, 8, sd * 4.0, dH + 2.3, z, pal.gun);
+      hull.loft(offPts(chamferRect(0.6, z - 0.7, z + 0.6, 0.2), sd * 4.0), offPts(chamferRect(0.5, z - 0.6, z + 0.35, 0.18), sd * 4.0), dH + 2.4, dH + 3.0, pal.turret, true);
+      for (const o of [-0.18, 0.18]) hull.cyl(0.06, 0.07, 1.6, 4, sd * 4.0 + o, dH + 2.75, z + 1.2, pal.dark, Math.PI / 2);
+    }
+  }
+  hull.box(6.8, 0.3, 0.02, 0, dH + 1.9, 5.32, pal.accent, -0.2);
+  // 탑 모양 함교: 층마다 좁아지고, 맨 위 사격 지휘소
+  const c1 = hull.mark();
+  hull.loft(chamferRect(2.6, -3.5, 4.4, 0.5), chamferRect(2.4, -3.3, 3.9, 0.45), dH + 2.2, dH + 4.4, pal.cabin, true);
+  hull.loft(chamferRect(2.0, -1.8, 3.6, 0.4), chamferRect(1.8, -1.6, 3.1, 0.35), dH + 4.4, dH + 6.4, pal.cabin, true);
+  hull.loft(chamferRect(1.5, -0.6, 3.0, 0.35), chamferRect(1.35, -0.4, 2.5, 0.3), dH + 6.4, dH + 8.0, pal.cabin, true);
+  hull.shade(c1, dH + 2.2, dH + 3.0, 0.8);
+  hull.box(2.6, 0.5, 0.02, 0, dH + 7.4, 2.8, pal.glass, -0.3);
+  for (const sd of [1, -1]) { hull.box(0.02, 0.45, 2.4, sd * 1.43, dH + 7.4, 1.2, pal.glass, 0, 0, sd * 0.09); hull.box(1.0, 0.08, 1.2, sd * 1.9, dH + 7.2, 2.2, pal.hull2); }
+  hull.box(3.0, 0.12, 2.8, 0, dH + 8.05, 1.2, pal.roof);
+  hull.loft(chamferRect(0.8, 0.2, 1.8, 0.25), chamferRect(0.7, 0.3, 1.6, 0.22), dH + 8.1, dH + 9.0, pal.cabin, true);   // 사격 지휘소
+  hull.box(2.4, 0.18, 0.3, 0, dH + 9.2, 1.0, pal.dark);
+  // 굵은 굴뚝 (앞으로 기운 팔각), 붉은 띠, 검은 꼭대기
+  const g0 = chamferRect(1.4, -7.6, -4.4, 0.55), g1 = chamferRect(1.2, -7.9, -5.0, 0.5);
+  hull.loft(g0, g1, dH + 2.2, dH + 6.2, pal.cabin, false);
+  hull.loft(g1, offPts(g1, 0, -0.06), dH + 6.2, dH + 6.7, pal.accent, false);
+  hull.loft(offPts(g1, 0, -0.06), chamferRect(1.05, -8.0, -5.3, 0.45), dH + 6.7, dH + 7.0, pal.dark, true);
+  // 마스트와 활대, 안테나
+  hull.rod(0, dH + 9.3, 0.6, 0, dH + 13.6, -0.2, 0.13, pal.dark, 5);
+  hull.rod(-2.4, dH + 11.6, 0.2, 2.4, dH + 11.6, 0.2, 0.06, pal.dark, 4);
+  hull.rod(1.6, dH + 9.3, 0.3, 0, dH + 11.6, 0.2, 0.06, pal.dark, 4);
+  hull.rod(-1.6, dH + 9.3, 0.3, 0, dH + 11.6, 0.2, 0.06, pal.dark, 4);
+  hull.rod(0.4, dH + 13.0, 0.0, 0.6, dH + 15.0, -0.5, 0.03, pal.rail, 3);
+  // 주포 받침(바베트), 뒤 갑판실과 크레인, 함수 장비, 계선주
+  hull.cyl(2.3, 2.45, 0.5, 16, 0, dF + 0.25, 11, pal.gun);
+  hull.cyl(2.3, 2.45, 0.5, 16, 0, dA + 0.25, -13.5, pal.gun);
+  hull.loft(chamferRect(1.6, -11.2, -9.6, 0.3), chamferRect(1.5, -11.0, -9.8, 0.28), dH, dH + 1.6, pal.cabin, true);
+  hull.rod(0, dH + 1.6, -10.4, 0, dH + 4.2, -10.4, 0.12, pal.dark, 5);
+  hull.rod(0, dH + 4.0, -10.4, 2.8, dH + 2.6, -12.6, 0.07, pal.dark, 4);
+  hull.box(1.2, 0.5, 1.0, 0, deckYAt(m, 17) + 0.25, 17, pal.gun);
+  for (const sd of [1, -1]) for (const z of [15.5, -17.5]) { const sc = hullSection(m, (z + m.L * 0.5) / m.L); hull.cyl(0.13, 0.14, 0.32, 6, sd * (sc.inHB - 0.5), sc.deckY + 0.16, z, pal.dark); }
+  addRailsE(hull, m, pal.rail, 0.02, 0.94, 10, 1.0);
+  addFlag(hull, m, pal, 3.2);
+  addMG(mg, pal, 1.2);
+  addTripleTurret(tur, bar, pal);
+  radar.box(3.2, 0.22, 0.4, 0, 0, 0, pal.rail);
+  radar.box(0.35, 0.35, 0.35, 0, -0.18, 0, pal.dark);
+  return {
+    hullGeo: hull.build(), cabinGeo: null, turretGeo: tur.build(), barrelGeo: bar.build(), mgGeo: mg.build(), radarGeo: radar.build(),
+    turretPos: new THREE.Vector3(0, dF + 0.5, 11), turret2Pos: new THREE.Vector3(0, dA + 0.5, -13.5), barrelPos: new THREE.Vector3(0, 1.1, 1.5), muzzleZ: 7.0, triple: 0.8,
+    mgPos: new THREE.Vector3(0, dH + 8.12, 2.2), mgMuzzle: new THREE.Vector3(0, 0.52, 1.68),
+    radarPos: new THREE.Vector3(0, dH + 12.4, -0.1), eyePos: null
+  };
+}
+
+// 항공모함: 넓은 비행갑판(옆으로 조금 튀어나옴), 오른쪽 함교탑(아일랜드), 갑판 표시, 세워 둔 드론
+function buildCarrierModel() {
+  const m = MODELS.carrier, pal = PAL.carrier;
+  const hull = new GeoBuilder(), mg = new GeoBuilder(), radar = new GeoBuilder();
+  addHull(hull, m, pal);
+  const dH = deckYAt(m, 0), fy = dH + 2.6, hw = 5.6, z0 = -22.6, z1 = 21.0, white = sRGB(0xd9dde0), yel = sRGB(0xe0b020);
+  // 격납고 벽(선체 위에서 비행갑판을 받친다)과 비행갑판
+  const c0 = hull.mark();
+  hull.loft(chamferRect(4.3, -21.5, 17.5, 1.2), chamferRect(4.4, -21.8, 18.5, 1.2), dH, fy - 0.3, pal.hull, false);
+  hull.shade(c0, dH, dH + 1.2, 0.7);
+  hull.loft(chamferRect(hw, z0, z1, 2.2), chamferRect(hw, z0, z1, 2.2), fy - 0.3, fy, pal.deck, true);
+  hull.box(0.02, 0.5, 30, 4.32, dH + 1.3, -2, pal.dark); hull.box(0.02, 0.5, 30, -4.32, dH + 1.3, -2, pal.dark);   // 격납고 옆 개구부
+  // 갑판 표시: 가운데 점선, 가장자리 선, 착륙 지점 원, 승강기 테두리
+  for (let z = -18; z < 18; z += 3.2) hull.box(0.14, 0.01, 1.6, 0.6, fy + 0.005, z, white);
+  for (const sd of [1, -1]) hull.box(0.08, 0.01, 40, sd * (hw - 0.45), fy + 0.005, -1, white);
+  for (const z of [-12, -4, 4]) hull.cyl(1.4, 1.4, 0.012, 14, 0.6, fy + 0.006, z, yel);
+  hull.box(3.2, 0.01, 3.2, -3.2, fy + 0.004, 9.5, pal.hull2);
+  hull.box(3.2, 0.01, 3.2, 3.4, fy + 0.004, -15, pal.hull2);
+  hull.box(1.4, 0.14, 0.6, 0.6, fy + 0.07, -21.6, pal.dark);                                     // 착함 장치
+  // 함교탑: 오른쪽(배 기준 -x) 가장자리, 2층, 창, 굴뚝, 마스트와 레이더
+  const ix = -4.3, c1 = hull.mark();
+  hull.loft(offPts(chamferRect(0.9, -6.5, 1.5, 0.3), ix), offPts(chamferRect(0.85, -6.3, 1.2, 0.28), ix), fy, fy + 3.2, pal.cabin, true);
+  hull.loft(offPts(chamferRect(0.75, -3.5, 1.6, 0.25), ix), offPts(chamferRect(0.7, -3.3, 1.3, 0.22), ix), fy + 3.2, fy + 4.8, pal.cabin, true);
+  hull.shade(c1, fy, fy + 1.2, 0.78);
+  hull.box(1.42, 0.4, 0.02, ix, fy + 4.3, 1.52, pal.glass, -0.2);
+  for (const sd of [1, -1]) hull.box(0.02, 0.35, 4.4, ix + sd * 0.72, fy + 4.3, -0.9, pal.glass);
+  hull.loft(offPts(chamferRect(0.6, -6.2, -4.4, 0.2), ix), offPts(chamferRect(0.55, -6.3, -4.6, 0.18), ix), fy + 3.2, fy + 5.4, pal.cabin, false);
+  hull.loft(offPts(chamferRect(0.55, -6.3, -4.6, 0.18), ix), offPts(chamferRect(0.5, -6.35, -4.7, 0.16), ix), fy + 5.4, fy + 5.8, pal.dark, true);
+  hull.box(1.0, 0.5, 0.04, ix, fy + 2.0, 1.52, pal.accent);
+  hull.rod(ix, fy + 4.8, -1.0, ix, fy + 9.4, -1.4, 0.12, pal.dark, 5);
+  hull.rod(ix - 1.6, fy + 7.4, -1.2, ix + 1.6, fy + 7.4, -1.2, 0.06, pal.dark, 4);
+  hull.rod(ix, fy + 9.0, -1.4, ix - 0.3, fy + 10.6, -1.9, 0.03, pal.rail, 3);
+  // 갑판에 세워 둔 드론 셋 (몸통·날개)
+  for (const [x, z] of [[2.6, 13.5], [2.6, 10.5], [-1.0, -17.5]]) {
+    hull.box(0.5, 0.42, 3.2, x, fy + 0.25, z, pal.hull2);
+    hull.box(3.0, 0.06, 0.8, x, fy + 0.35, z - 0.1, pal.dark);
+    hull.box(1.2, 0.05, 0.45, x, fy + 0.35, z - 1.4, pal.dark);
+  }
+  // 함수 장비, 계선주, 구명정 통
+  for (const sd of [1, -1]) for (let j = 0; j < 3; j++) hull.cyl(0.42, 0.42, 1.4, 8, sd * 4.62, dH + 0.6, -6 - j * 4, pal.rail, Math.PI / 2);
+  addFlag(hull, m, pal, 2.4);
+  addMG(mg, pal, 1.0);
+  radar.box(2.6, 0.2, 0.35, 0, 0, 0, pal.rail);
+  radar.box(0.3, 0.3, 0.3, 0, -0.16, 0, pal.dark);
+  return {
+    hullGeo: hull.build(), cabinGeo: null, turretGeo: null, barrelGeo: null, mgGeo: mg.build(), radarGeo: radar.build(),
+    turretPos: null, barrelPos: null, muzzleZ: 0,
+    mgPos: new THREE.Vector3(ix, fy + 4.86, 0.4), mgMuzzle: new THREE.Vector3(0, 0.52, 1.68),
+    radarPos: new THREE.Vector3(ix, fy + 8.4, -1.2), eyePos: null, deckY: fy
   };
 }
 
@@ -4142,6 +4343,9 @@ function initBoatAssets() {
   TEMPLATES.misboat = buildFastModel('misboat');
   TEMPLATES.minelayer = buildGunboatModel('minelayer');
   TEMPLATES.sub = buildSubModel();
+  TEMPLATES.battleship = buildBattleshipModel();
+  TEMPLATES.carrier = buildCarrierModel();
+  TEMPLATES.bigsub = buildSubModel('bigsub');
   TEMPLATES.supply = buildSupplyModel();
   playerMat = skinMaterial();
 }
@@ -4160,6 +4364,7 @@ function makeSpec(c) {
 }
 const SPECS = { player: makeSpec(CONFIG.player), fast: makeSpec(CONFIG.enemy.fast), gunboat: makeSpec(CONFIG.enemy.gunboat), boss: makeSpec(CONFIG.enemy.boss),
   misboat: makeSpec(CONFIG.enemy.misboat), minelayer: makeSpec(CONFIG.enemy.minelayer), sub: makeSpec(CONFIG.enemy.sub),
+  battleship: makeSpec(CONFIG.enemy.battleship), carrier: makeSpec(CONFIG.enemy.carrier), bigsub: makeSpec(CONFIG.enemy.bigsub),
   supply: makeSpec({ health: 400, maxSpeed: 10, reverseSpeed: 3, accel: 3, brake: 3, dragLinear: 0.10, throttleResponse: 1.0, turnRate: 0.35, turnRefSpeed: 6, yawResponse: 1.0,
     sideGrip: 5.5, turnDrag: 0.12, bankAngle: 0.05, bowLift: 0.02, turretSlew: 1, sprayRate: 160 }) };
 // 격노한 기함: 더 빠르고, 미사일을 더 자주 더 많이, 함포도 더 자주 쏜다
@@ -4174,7 +4379,7 @@ SPECS.bossRage = (function () {
  * ========================================================================== */
 let player = null;
 const enemies = [];                           // 이번 웨이브에 나와 있는 적 (가라앉는 중인 것 포함)
-const boatPool = { fast: [], gunboat: [], boss: [], misboat: [], minelayer: [], sub: [], supply: [] };   // 다 쓴 적 보트를 넣어 두었다가 다음 웨이브에 다시 쓴다
+const boatPool = { fast: [], gunboat: [], boss: [], misboat: [], minelayer: [], sub: [], supply: [], battleship: [], carrier: [], bigsub: [] };   // 다 쓴 적 보트를 넣어 두었다가 다음 웨이브에 다시 쓴다
 
 // 항해등 하나: 멀리서도 보이게 빛 번짐 그림을 쓴다 (안개를 받지 않음)
 let navTex = null;
@@ -4201,7 +4406,7 @@ function envBoats(E) {
 
 function Boat(kind) {
   const T = TEMPLATES[kind];
-  this.kind = kind; this.isPlayer = kind === 'player';
+  this.kind = kind; this.isPlayer = kind === 'player'; this.isBoss = !!BOSS_KINDS[kind];
   this.M0 = MODELS[kind]; this.M = Object.assign({}, this.M0); this.vs = 1;     // M: 지금 크기 배율(vs)을 곱한 치수 (멀리 있는 적은 커 보이게)
   this.tpl = T; this.S = SPECS[kind];
   this.meshes = [];
@@ -4574,19 +4779,19 @@ Boat.prototype.slam = function (hit, lod) {
 // 격파: 폭발하고 그을린 잔해가 된다
 Boat.prototype.kill = function () {
   this.alive = false; this.hp = 0; this.sinkT = 0;
-  this.sinkDur = this.kind === 'boss' ? 20 : (this.kind === 'gunboat' ? 13 : 9.5);
+  this.sinkDur = this.isBoss ? 20 : (this.kind === 'gunboat' ? 13 : 9.5);
   this.sinkSide = rnd() < 0.5 ? -1 : 1; this.sinkBow = rr(-1, 1);
   this.inThrottle = 0; this.inSteer = 0; this.boosting = false;
   for (let i = 0; i < this.meshes.length; i++) { this.meshes[i].material = wreckMat; this.meshes[i].visible = true; }
-  fxExplosion(this.x, this.y + 1.2, this.z, this.kind === 'boss' ? 2.6 : (this.kind === 'gunboat' ? 1.5 : 1.1));
+  fxExplosion(this.x, this.y + 1.2, this.z, this.isBoss ? 2.6 : (this.kind === 'gunboat' ? 1.5 : 1.1));
 };
 
 // 가라앉는 동안 불과 검은 연기를 낸다
 Boat.prototype.emitBurn = function (dt, lod) {
   const k = this.sinkT / this.sinkDur;
   if (k > 0.82 || lod <= 0) return;
-  const M = this.M, sc = this.kind === 'boss' ? 2.0 : (this.kind === 'gunboat' ? 1.35 : 1);
-  if (this.kind === 'boss' && k < 0.6 && rnd() < dt * 1.6) {
+  const M = this.M, sc = this.isBoss ? 2.0 : (this.kind === 'gunboat' ? 1.35 : 1);
+  if (this.isBoss && k < 0.6 && rnd() < dt * 1.6) {
     // 가라앉는 보스에서 연달아 터지는 폭발
     const o = rr(-0.4, 0.4) * M.L, s0 = Math.sin(this.heading), c0 = Math.cos(this.heading);
     fxExplosion(this.x + s0 * o, this.root.position.y + rr(1, 4), this.z + c0 * o, rr(0.8, 1.4));
@@ -4839,7 +5044,7 @@ function damageBoat(b, amount, sx, sz, fromPlayer) {
   if (b.rageT > 0) return false;                        // 기함 격노 연출 중: 잠깐 무적
   if (b.submerged) return false;                        // 잠수한 잠수함은 맞지 않는다
   if (b.isPlayer) { amount = upgPlayerHit(amount, sx, sz); if (amount <= 0) return false; const hk = (bossRef && Math.hypot(sx - bossRef.x, sz - bossRef.z) < 60 ? 'boss_' : '') + DSRC; Upg.hurt[hk] = (Upg.hurt[hk] || 0) + amount; }   // 강화 카드: 장갑·방어막·가시 (기록: 피해 출처)
-  else if (fromPlayer) { amount *= upgDealMul(b) * upgCrit(); Upg.dealt[DSRC] = (Upg.dealt[DSRC] || 0) + Math.min(amount, Math.max(0, b.hp)); }   // 강화 카드: 마무리 일격·위기 집중
+  else if (fromPlayer) { amount *= upgDealMul(b) * upgCrit() * bossWeakMul(b, sx, sz); Upg.dealt[DSRC] = (Upg.dealt[DSRC] || 0) + Math.min(amount, Math.max(0, b.hp)); }   // 강화 카드: 마무리 일격·위기 집중
   b.hp -= amount;
   if (b.isPlayer) { Hud.hurt(sx, sz, amount); if (amount > 0) Game.waveHurt = true; }
   if (b.kind === 'boss' && fromPlayer && DSRC !== 'mg') b.nonMg = true;      // 업적: 기관총만으로 기함
@@ -4849,10 +5054,22 @@ function damageBoat(b, amount, sx, sz, fromPlayer) {
   return false;
 }
 
+// 새 보스의 약점: 전함은 뒤에서 맞으면, 항공모함은 함재기를 띄우는 동안 더 아프다
+function bossWeakMul(b, sx, sz) {
+  const S = b.S;
+  if (S.rearMul) {
+    const dx = sx - b.x, dz = sz - b.z, dl = Math.hypot(dx, dz) || 1;
+    if ((dx * Math.sin(b.heading) + dz * Math.cos(b.heading)) / dl < -S.rearArc) { b.weakT = 0.6; return S.rearMul; }
+  }
+  if (S.openMul && b.ai.openT > 0) { b.weakT = 0.6; return S.openMul; }
+  return 1;
+}
+
 function destroyBoat(b) {
   if (b.kind === 'supply') { supplyLost(b); return; }
   b.kill();
   if (b === lastMisTgt) lastMisTgt = null;      // 다음 미사일 표적 고르기에서 제외 기록을 지운다
+  if (b.kind === 'carrier') carrierLost(b);      // 항공모함이 가라앉으면 띄운 항공기도 떨어진다
   Sound.playAt('explosion', b.x, b.z, 1.0, rr(0.85, 1.05));
   addTraumaAt(b.x, b.z, 0.6);
   if (b.isPlayer) { onPlayerDeath(); return; }
@@ -4861,7 +5078,7 @@ function destroyBoat(b) {
   Sound.play('kill', 0.5, 1, 0);
   if (player.alive) {
     // 격파 보상: 체력 회복, 노란 추가 부스트, 미사일
-    const boss = b.kind === 'boss';
+    const boss = b.isBoss;
     const hp0 = player.hp;
     player.hp = boss ? player.maxHp : Math.min(player.maxHp, player.hp + CONFIG.player.healOnKill);    // 보스를 잡으면 체력 가득
     if (!boss) Upg.healed += Math.max(0, player.hp - hp0 - UB.heal);                                // 기록용: 카드로 더 회복한 양
@@ -4869,7 +5086,7 @@ function destroyBoat(b) {
     skillGain(boss);                                                 // 스킬 포인트
     xpGain(boss ? CONFIG.level.xpBoss : CONFIG.level.xpKill);        // 레벨 경험치
     paintGain(boss ? CONFIG.paint.boss : CONFIG.paint.kill);         // 스킨 페인트
-    if (boss) { achStat('bossKill', 1); if (!b.nonMg) achStat('mgBoss', 1); } else achCheck();
+    if (b.kind === 'boss') { achStat('bossKill', 1); if (!b.nonMg) achStat('mgBoss', 1); } else if (boss) achStat('k_' + b.kind, 1); else achCheck();   // 새 보스는 종류별로 센다
     const mg = boss ? CONFIG.missile.bossReward : (rnd() < CONFIG.missile.dropP ? CONFIG.missile.perKill : 0);      // 일반 적은 dropP 확률로만
     Game.missiles = Math.min(CONFIG.missile.maxAmmo, Game.missiles + mg);
     Game.flares += CONFIG.flare.perKill;
@@ -4877,7 +5094,7 @@ function destroyBoat(b) {
     upgOnKill(b);
     if (!boss && rnd() < CONFIG.items.dropP) spawnCrate(b.x, b.z);      // 일반 적도 가끔 보급 상자
     if (boss) {
-      Hud.banner('적 기함 격침', '체력이 가득 찼고 보급 상자가 떠올랐습니다');
+      Hud.banner(BOSS_INFO[b.kind][0] + ' 격침', '체력이 가득 찼고 보급 상자가 떠올랐습니다');
       spawnCrate(b.x + Math.sin(b.heading + 1.6) * 18, b.z + Math.cos(b.heading + 1.6) * 18);
     }
   }
@@ -4973,7 +5190,7 @@ function pickMissileTarget(x, z, range) {
   const r2 = range * range;
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
-    if (!e.alive || (e.submerged && !(e.kind === 'sub' && Skill.topDown))) continue;       // 탑다운 미사일을 사면 잠수 중인 잠수함도 노린다
+    if (!e.alive || (e.submerged && !((e.kind === 'sub' || e.kind === 'bigsub') && Skill.topDown))) continue;       // 탑다운 미사일을 사면 잠수 중인 잠수함도 노린다
     const dx = e.x - x, dz = e.z - z, d = dx * dx + dz * dz;
     if (d > r2) continue;
     let taken = false;
@@ -5236,7 +5453,7 @@ function missileExplode(m, x, y, z, hit, t) {
       const Dk = DIFF();
       // 어려움: 기함이 아닌 적 배는 misMob웨이브 체력만큼 깎는다 (카드로 오른 미사일 데미지 비율은 그대로 곱한다)
       // 헬기 같은 하늘 적은 배 체력값(S.health)이 없어 이 식을 쓰면 NaN이 되므로 미사일 데미지를 그대로 준다
-      if (Dk.misMob && hit.kind !== 'boss' && !hit.air && UB) dm = m.dmg / (UB.misdmg * (Dk.misDmg || 1)) * hit.S.health * waveHpMul(Dk.misMob) * Dk.hp;
+      if (Dk.misMob && !hit.isBoss && !hit.air && UB) dm = m.dmg / (UB.misdmg * (Dk.misDmg || 1)) * hit.S.health * waveHpMul(Dk.misMob) * Dk.hp;
       damageBoat(hit, dm, m.sx, m.sz, true); if (!hit.air) upgMissileHit(m, hit);
     }
     if (airs.length) airSplash(x, Math.max(y, h), z, m.radius, m.splash, true);
@@ -5481,7 +5698,7 @@ function subFire(b) {
     for (let i = 0; i < TORP_MAX; i++) {
       const t = torps[i];
       if (t.on) continue;
-      const a = base + (k - (S.torpCount - 1) / 2) * 0.016;
+      const a = base + (k - (S.torpCount - 1) / 2) * (S.torpFan || 0.016);
       t.on = true; t.x = b.x + Math.sin(a) * (b.M.L * 0.5); t.z = b.z + Math.cos(a) * (b.M.L * 0.5);
       t.vx = Math.sin(a) * S.torpSpeed; t.vz = Math.cos(a) * S.torpSpeed; t.life = 900 / S.torpSpeed; t.dmg = S.torpDamage * b.dmgMul; t.foamT = 0;
       t.mesh.visible = true;
@@ -5490,7 +5707,7 @@ function subFire(b) {
   }
   fxSplashSmall(b.x, waveHeight(b.x, b.z, simTime), b.z, 2);
   Sound.playAt('splash', b.x, b.z, 0.8, 0.7);
-  if (simTime - torpToastT > 12) { torpToastT = simTime; Hud.toast('어뢰 접근 · 하얀 물살을 보고 피하세요'); }
+  if (simTime - torpToastT > 12) { torpToastT = simTime; Hud.toast(b.isBoss ? '어뢰 부채꼴 발사 · 틈 사이로 빠져나가세요' : '어뢰 접근 · 하얀 물살을 보고 피하세요'); }
 }
 
 function hazardsUpdate(dt, t) {
@@ -5547,7 +5764,20 @@ function subAI(b, dt) {
   if (A.sub === 0) {
     b.subDepth = S.depth; b.submerged = true;
     if (lastOne && A.subT > 3) A.subT = 3;           // 혼자 남으면 더 자주 떠오른다
-    if (A.subT <= 0 && A.state === 1 && d < 700) { A.sub = 1; A.subT = 1.5; }
+    if (S.surfWarn) {
+      // 대형 잠수함: 물속에서도 거품 자국을 남기고, 떠오르기 전에 거품 고리로 알린다
+      A.trailT = (A.trailT || 0) - dt;
+      if (A.trailT <= 0) { A.trailT = 0.12; foamDecal(b.x, b.z, 2.5, 7, 3.5, 0.55, 0, 0.35); }
+      if (A.state === 1 && d < 700 && A.subT <= S.surfWarn && !A.warned) {
+        A.warned = true;
+        ringOn(b.x, b.z, 6, 34, S.surfWarn, 0.85, 0.1, RING_WHITE);
+        for (let i = 0; i < 3; i++) foamDecal(b.x + rr(-6, 6), b.z + rr(-6, 6), 5, 16, 3, 0.9, 0, 0.5);
+        Hud.toast('대형 잠수함이 떠오릅니다 · 거품 고리를 겨누세요');
+        Sound.playAt('splashBig', b.x, b.z, 0.7, 0.6);
+      }
+      if (A.warned && A.subT > S.surfWarn) A.warned = false;
+    }
+    if (A.subT <= 0 && A.state === 1 && d < 700) { A.sub = 1; A.subT = 1.5; A.warned = false; }
   } else if (A.sub === 1) {
     b.subDepth = S.depth * Math.max(0, A.subT / 1.5); b.submerged = b.subDepth > 2;
     if (A.subT <= 0) {
@@ -5557,7 +5787,10 @@ function subAI(b, dt) {
   } else if (A.sub === 2) {
     b.subDepth = 0; b.submerged = false;
     A.torpT -= dt;
-    if (A.torpT <= 0 && !A.fired && P.alive && !(Upg.ghostT > 0) && !(A.empT > 0)) { subFire(b); A.fired = true; }
+    if (A.torpT <= 0 && !A.fired && P.alive && !(Upg.ghostT > 0) && !(A.empT > 0)) {
+      subFire(b); A.vol = (A.vol || 0) + 1;
+      if (A.vol < (S.torpVolleys || 1)) A.torpT = 3.0; else { A.fired = true; A.vol = 0; }   // 대형 잠수함: 3초 뒤 한 번 더
+    }
     if (A.subT <= 0) { A.sub = 3; A.subT = 1.5; }
   } else {
     b.subDepth = S.depth * (1 - Math.max(0, A.subT / 1.5)); b.submerged = b.subDepth > 2;
@@ -5644,7 +5877,7 @@ function alertEnemy(b, spread) {
 
 function aiUpdate(b, dt) {
   if (b.enraged) bossRageFx(b, dt);
-  if (b.kind === 'sub') { subAI(b, dt); return; }
+  if (b.kind === 'sub' || b.kind === 'bigsub') { subAI(b, dt); if (b.kind === 'bigsub') bigsubGun(b, dt); return; }
   const A = b.ai, S = b.S, C = CONFIG.ai;
   if (A.focus && !A.focus.alive) A.focus = null;
   const P = A.focus || player;                                       // 호위 웨이브: 일부는 보급선을 노린다
@@ -5685,7 +5918,7 @@ function aiUpdate(b, dt) {
   } else {
     const rx = -dx / d, rz = -dz / d;                       // 플레이어에서 나를 향하는 방향
     const tx = -rz * A.orbitDir, tz = rx * A.orbitDir;      // 그 수직: 플레이어 주위를 도는 방향
-    const R = A.orbitR, ERm = DIFF().eRange, mgR0 = S.mgRange > 0 && ERm ? (b.kind === 'boss' ? ERm.mgBoss : ERm.mg) : S.mgRange;
+    const R = A.orbitR, ERm = DIFF().eRange, mgR0 = S.mgRange > 0 && ERm ? (b.isBoss ? ERm.mgBoss : ERm.mg) : S.mgRange;
     if (d > R * 1.7) {
       mx = -rx + tx * 0.25; mz = -rz + tz * 0.25; thr = 1;
       // 추격: 공격 거리 밖에서 나를 쫓을 때만 부스트 (게이지가 있을 때)
@@ -5698,7 +5931,7 @@ function aiUpdate(b, dt) {
       mx = tx - rx * e * 0.9; mz = tz - rz * e * 0.9; thr = 0.9;
     }
     // 체력이 낮으면 가까운 섬 뒤(나와 반대쪽)로 숨는다 (기함 제외)
-    if (b.kind !== 'boss' && b.hp < b.maxHp * C.coverAt && ISLES.length) {
+    if (!b.isBoss && b.hp < b.maxHp * C.coverAt && ISLES.length) {
       A.coverT -= dt;
       if (A.coverT <= 0) {
         A.coverT = 3; A.coverX = 0; A.coverZ = 0;
@@ -5790,8 +6023,9 @@ function aiUpdate(b, dt) {
       cx = P.x + P.vx * ts * A.lead + A.errX * C.cannonErr; cz = P.z + P.vz * ts * A.lead + A.errZ * C.cannonErr;
       elev = Math.atan2(0.5 * S.shellGravity * ts, S.shellSpeed);
     }
+    if (S.salvoShells && A.salPh) { cx = A.salX; cz = A.salZ; const ts = Math.hypot(cx - b.x, cz - b.z) / S.shellSpeed; elev = Math.atan2(0.5 * S.shellGravity * ts, S.shellSpeed); }
     b.aimWeapons(cx, cz, ax, az, elev, dt);
-    const ER = DIFF().eRange, boss = b.kind === 'boss';             // 난이도별 적 사거리 (쉬움·보통은 조금 짧다)
+    const ER = DIFF().eRange, boss = b.isBoss;             // 난이도별 적 사거리 (쉬움·보통은 조금 짧다)
     const mgR = S.mgRange > 0 && ER ? (boss ? ER.mgBoss : ER.mg) : S.mgRange, cnR = ER && S.cannonRange ? (boss ? ER.cannonBoss : ER.cannon) : (S.cannonRange ? S.cannonRange[1] : 0);
     if (d < mgR && b.mgErr < 0.2 && !(A.empT > 0)) {
       if (A.burstLeft > 0) {
@@ -5811,12 +6045,13 @@ function aiUpdate(b, dt) {
         }
       }
     }
-    if (b.turretPivot && !(A.empT > 0)) {
+    if (S.salvoShells) battleshipSalvo(b, d, dt);              // 전함: 주포 일제 사격 (붉은 원으로 미리 알림)
+    else if (b.turretPivot && !(A.empT > 0)) {
       A.cannonT -= dt;
       const ok1 = b.turretErr < 0.12, ok2 = b.muzzle2 !== null && b.turretErr2 < 0.12;
       if (A.cannonT <= 0 && d > S.cannonRange[0] && d < cnR && (ok1 || ok2)) {
         A.cannonT = S.cannonReload * rr(0.9, 1.3);
-        const sc = b.kind === 'boss' ? 1.1 : 0.8;
+        const sc = b.isBoss ? 1.1 : 0.8;
         if (ok1) fireCannon(b, cx, cz, S.shellSpeed, S.shellGravity, S.cannonDamage * b.dmgMul, S.cannonSplash * b.dmgMul, S.cannonRadius, 1, 1.2, sc, null);
         if (ok2) {
           // 뒤쪽 포탑: 포구만 바꿔서 같은 방식으로 쏜다 (조금 다르게 빗나가도록 오차를 더한다)
@@ -5834,6 +6069,8 @@ function aiUpdate(b, dt) {
     const fx = b.x + Math.sin(b.heading) * 100, fz = b.z + Math.cos(b.heading) * 100;
     b.aimWeapons(fx, fz, fx, fz, 0.06, dt);
   }
+  if (S.launchEvery) carrierLaunch(b, d, dt);                 // 항공모함: 함재기 출격
+  if (b.weakT > 0) bossWeakFx(b, dt);
   // 기뢰 부설함: 쫓는 동안 지나간 자리에 기뢰를 떨어뜨린다
   if (S.mineEvery && A.state === 1 && P.alive && !(A.empT > 0)) {
     A.mineT = (A.mineT === undefined ? rr(1, 3) : A.mineT) - dt;
@@ -5882,7 +6119,8 @@ function spawnEnemy(kind, x, z, heading, n, hunter, leader) {
   b.nonMg = false; b.reefT = 0;
   b.S = SPECS[kind]; b.enraged = false; b.rageT = 0; b.submerged = false; b.subDepth = 0;
   b.ai.sub = 0; b.ai.subT = rr(2, 5); b.ai.mineT = undefined;
-  if (kind === 'sub') { b.submerged = true; b.subDepth = b.S.depth; }
+  if (kind === 'sub' || kind === 'bigsub') { b.submerged = true; b.subDepth = b.S.depth; }
+  b.weakT = 0; b.ai.salPh = 0; b.ai.salT = rr(4, 6); b.ai.launchT = rr(5, 8); b.ai.openT = 0; b.ai.launches = 0; b.ai.warned = false; b.ai.vol = 0; b.ai.trailT = 0;
   const R = CONFIG.rounds, k = n - 1, A = b.ai;
   const D = DIFF();
   b.maxHp = b.S.health * waveHpMul(n) * D.hp * lvMul(); b.hp = b.maxHp;          // 내 레벨이 높을수록 적이 세다
@@ -5893,8 +6131,8 @@ function spawnEnemy(kind, x, z, heading, n, hunter, leader) {
   A.errX = 0; A.errZ = 0; A.errT = 0; A.lead = 1; A.burstLeft = 0; A.fireT = 0; A.pauseT = rr(0.5, 2); A.cannonT = rr(1.5, 4);
   A.misT = rr(6, 9); A.leader = leader || null; A.slot = rr(0, TAU); A.empT = 0; A.blindT = 0;
   A.focus = null; A.bG = CONFIG.ai.boost.max; A.bIdle = 9; A.evadeT = 0; A.evadeDir = 1; A.coverT = 0; A.coverX = 0; A.coverZ = 0; A.seeT = 0; A.see = true;
-  if (kind === 'boss') {
-    b.maxHp = D.boss * Math.pow(waveHpMul(n) / waveHpMul(R.bossEvery), R.bossGrowPow) * lvMul(); b.hp = b.maxHp;     // 첫 보스 체력에서 일반 적보다 조금 느리게 늘어난다
+  if (b.isBoss) {
+    b.maxHp = D.boss * Math.pow(waveHpMul(n) / waveHpMul(R.bossEvery), R.bossGrowPow) * lvMul() * (b.S.hpMul || 1); b.hp = b.maxHp;     // 첫 보스 체력에서 일반 적보다 조금 느리게 늘어난다
   }
   enemies.push(b);
   return b;
@@ -5938,11 +6176,13 @@ function startRoundSpawn(n) {
       if (Math.hypot(cx - player.x, cz - player.z) > R.spawnMinDist * 0.8) break;
     }
     const hd = Math.atan2(player.x - cx, player.z - cz);
-    const boss = spawnEnemy('boss', cx, cz, hd, n, true, null);
-    // 보스전은 번갈아: 홀수 번째 보스는 격노하고, 짝수 번째 보스는 격노하지 않는 대신 처음부터 호위가 많다
-    const calm = Math.round(n / R.bossEvery) % 2 === 0;
-    boss.noRage = calm;
-    const esc = Math.min(R.bossEscorts + Math.round(n / R.bossEvery) - 1, R.bossEscortsMax) + (calm ? 2 : 0);
+    // 보스 종류: bossCycle 순서로 돌아간다 (웨이브 번호로만 정하므로 저장할 것이 늘지 않는다)
+    const bk = bossKindAt(n), bkind = bk.split(':')[0];
+    const boss = spawnEnemy(bkind, cx, cz, hd, n, true, null);
+    // 기함은 두 가지: 격노하는 기함, 격노하지 않는 대신 처음부터 호위가 많은 기함(boss:calm)
+    const calm = bk === 'boss:calm';
+    boss.noRage = bkind !== 'boss' || calm;
+    const esc = Math.min(R.bossEscorts + Math.round(n / R.bossEvery) - 1, R.bossEscortsMax) + (calm ? 2 : 0) - (bkind === 'carrier' ? 2 : 0);
     for (let i = 0; i < esc; i++) {
       const a = hd + i / esc * TAU, r = rr(50, 65);
       const e = spawnEnemy('fast', cx + Math.sin(a) * r, cz + Math.cos(a) * r, hd, n, false, boss);
@@ -5957,7 +6197,7 @@ function startRoundSpawn(n) {
         if (e.kind === 'sub') { e.ai.sub = 0; e.ai.subT = rr(3, 5); }
       }
     }
-    Hud.banner('웨이브 ' + n + ' · 보스 출현', calm ? '적 기함과 대규모 호위 함대가 접근합니다' : '적 기함과 호위 함대가 접근합니다');
+    Hud.banner('웨이브 ' + n + ' · 보스 출현', bkind !== 'boss' ? BOSS_INFO[bkind][1] : (calm ? '적 기함과 대규모 호위 함대가 접근합니다' : '적 기함과 호위 함대가 접근합니다'));
     Sound.play('horn', 0.6, 0.8, 0);
     return;
   }
@@ -6015,6 +6255,133 @@ function clearEnemies() {
   enemies.length = 0;
   bossRef = null;
   airClear();
+}
+
+/* ---------- 새 보스: 전함 · 항공모함 · 대형 잠수함 ---------- */
+// [이름, 나타날 때 안내]
+const BOSS_INFO = {
+  boss: ['적 기함', ''],
+  battleship: ['적 전함', '적 전함 접근 · 붉은 원이 뜨면 벗어나고, 뒤로 돌아가 함미를 노리세요'],
+  carrier: ['적 항공모함', '적 항공모함 접근 · 함재기를 띄울 때 집중 공격하세요'],
+  bigsub: ['적 대형 잠수함', '적 대형 잠수함 접근 · 거품 고리가 보이면 그 자리를 겨누세요']
+};
+function bossKindAt(n) {
+  const C = CONFIG.rounds.bossCycle, k = Math.max(1, Math.round(n / CONFIG.rounds.bossEvery));
+  return C[(k - 1) % C.length];
+}
+
+// 전함 주포: 떨어질 자리를 붉은 원으로 salvoWarn초 동안 알린 뒤 포탑 둘에서 3발씩 쏜다
+function battleshipSalvo(b, d, dt) {
+  const A = b.ai, S = b.S, P = player;
+  if (A.empT > 0) { A.salPh = 0; return; }
+  if (A.salPh === 0) {
+    A.salT -= dt;
+    if (A.salT <= 0 && d > S.salvoRange[0] && d < S.salvoRange[1]) {
+      const T = d / S.shellSpeed + S.salvoWarn;
+      A.salX = P.x + P.vx * T * S.salvoLead; A.salZ = P.z + P.vz * T * S.salvoLead;
+      A.salPh = 1; A.salW = S.salvoWarn; A.ringT = 0;
+      if (simTime - misToastT > 8) { misToastT = simTime; Hud.toast('전함 주포 조준 · 붉은 원에서 벗어나세요'); }
+      Sound.playAt('horn', b.x, b.z, 0.5, 0.5);
+    } else if (A.salT <= 0) A.salT = 0.5;                 // 너무 가깝거나 멀면 잠시 뒤 다시 본다
+    return;
+  }
+  // 붉은 원: 포탄이 떨어질 때까지 맥박친다
+  A.ringT -= dt;
+  const R = S.salvoSpread + S.salvoRadius * 0.6;
+  if (A.ringT <= 0) { A.ringT = 0.4; ringOn(A.salX, A.salZ, R * 0.92, R, 0.4, 0.85, 0.35, ZONE_RED); }
+  if (A.salPh === 1) {
+    A.salW -= dt;
+    if (A.salW <= 0) {
+      const m0 = b.muzzle, n = S.salvoShells;
+      for (let k = 0; k < n; k++) {
+        const two = k % 2 === 1 && b.muzzle2;                  // 앞 포탑과 뒤 포탑이 번갈아
+        b.muzzle = two ? b.muzzle2 : m0;
+        b.muzzle.position.x = ((k >> 1) % 3 - 1) * (b.tpl.triple || 0);
+        const a = rnd() * TAU, r = Math.sqrt(rnd()) * S.salvoSpread;
+        fireCannon(b, A.salX + Math.cos(a) * r, A.salZ + Math.sin(a) * r, S.shellSpeed, S.shellGravity, S.salvoDamage * b.dmgMul, S.salvoSplash * b.dmgMul, S.salvoRadius, 1, 0.35, 1.5, null);
+        b.muzzle.position.x = 0;
+      }
+      b.muzzle = m0;
+      Cam.trauma = Math.min(1, Cam.trauma + 0.15);
+      A.salPh = 2; A.salW = d / S.shellSpeed + 0.4;           // 포탄이 날아가는 동안 원을 남긴다
+    }
+  } else {
+    A.salW -= dt;
+    if (A.salW <= 0) { A.salPh = 0; A.salT = rr(S.salvoEvery[0], S.salvoEvery[1]); }
+  }
+}
+
+// 항공모함: launchEvery초마다 갑판에서 드론 launchN대(heliEvery번째마다 헬기 1대)를 띄운다. 띄우는 동안 갑판이 열려 약해진다
+function carrierLaunch(b, d, dt) {
+  const A = b.ai, S = b.S;
+  if (A.openT > 0) {
+    A.openT -= dt;
+    A.lampT = (A.lampT || 0) - dt;
+    if (A.lampT <= 0) {                                       // 갑판 끝 노란 유도등이 깜박인다
+      A.lampT = 0.25;
+      const sh = Math.sin(b.heading), ch = Math.cos(b.heading), y = b.y + b.tpl.deckY * b.vs + 0.4;
+      for (let k = 0; k < 4; k++) { const o = (8 - k * 7) * b.vs, s = (k % 2 ? 1 : -1) * 5.2 * b.vs; fireSys.spawn(b.x + sh * o + ch * s, y, b.z + ch * o - sh * s, 0, 0, 0, 0.2, 1.6, 2.4, 6, 4.5, 0.6, 1, 0, 0, 0, 0, 0.6, -100); }
+    }
+    if (A.openT > S.openT - 2.2 && A.openT - dt <= S.openT - 2.2) carrierLaunchNow(b);   // 열리고 조금 뒤 이륙
+  }
+  if (A.state !== 1 || !player.alive || A.empT > 0 || d > 1100) return;
+  A.launchT -= dt;
+  if (A.launchT > 0) return;
+  let mine = 0;
+  for (let i = 0; i < airs.length; i++) if (airs[i].alive && airs[i].home === b) mine++;
+  A.launchT = rr(S.launchEvery[0], S.launchEvery[1]);
+  if (mine >= S.airMax) return;
+  A.openT = S.openT;
+  Hud.toast('항공모함이 함재기를 띄웁니다 · 지금 공격하면 피해 2배');
+  Sound.play('horn', 0.4, 1.2, 0);
+}
+function carrierLaunchNow(b) {
+  const A = b.ai, S = b.S, sh = Math.sin(b.heading), ch = Math.cos(b.heading);
+  A.launches++;
+  const heli = A.launches % S.heliEvery === 0, n = heli ? 1 : S.launchN;
+  for (let k = 0; k < n; k++) {
+    const o = (12 - k * 4) * b.vs, s = (k % 2 ? 1.5 : -1.5) * b.vs;
+    const a = airSpawn(heli ? 'heli' : 'drone', b.x + sh * o + ch * s, b.z + ch * o - sh * s, round);
+    a.y = b.y + b.tpl.deckY * b.vs + 1.5; a.home = b; a.heading = b.heading;
+    a.vx = b.vx + sh * 12; a.vz = b.vz + ch * 12; a.vy = 6;
+    fxSplashSmall(a.x, a.y - 1, a.z, 1);
+  }
+  Sound.playAt('missile', b.x, b.z, 0.6, 1.3);
+}
+function carrierLost(b) {
+  let n = 0;
+  for (let i = 0; i < airs.length; i++) { const a = airs[i]; if (a.alive && a.home === b) { airKill(a, false); n++; } }
+  if (n) Hud.toast('모함을 잃은 함재기 ' + n + '대가 추락합니다');
+}
+
+// 대형 잠수함: 떠 있을 때만 갑판 기관총을 쏜다 (조준·점사는 다른 적과 같은 방식)
+function bigsubGun(b, dt) {
+  const A = b.ai, S = b.S, P = player;
+  if (A.sub !== 2 || A.state !== 1 || !P.alive || Upg.ghostT > 0 || A.empT > 0) return;
+  const d = Math.hypot(P.x - b.x, P.z - b.z);
+  const tof = d / S.mgSpeed, ax = P.x + P.vx * tof + A.errX, az = P.z + P.vz * tof + A.errZ;
+  A.errT -= dt;
+  if (A.errT <= 0) { A.errT = rr(0.6, 1.4); const er = (d * DIFF().ae + DIFF().mn) * CONFIG.ai.accK * b.accMul * Math.sqrt(rnd()), a = rnd() * TAU; A.errX = Math.cos(a) * er; A.errZ = Math.sin(a) * er; }
+  b.aimWeapons(ax, az, ax, az, 0.06, dt);
+  if (d > S.mgRange || b.mgErr > 0.2) return;
+  if (A.burstLeft > 0) {
+    A.fireT -= dt;
+    if (A.fireT <= 0) {
+      A.fireT += 1 / S.mgRate; A.burstLeft--;
+      fireMG(b, ax, P.y + 1.3, az, S.mgSpeed, DIFF().sp * CONFIG.ai.accK * b.accMul, S.mgDamage * b.dmgMul, 1, (S.mgRange + 160) / S.mgSpeed);
+      Sound.playAt('mgEnemy', b.x, b.z, 0.55, rr(0.9, 1.1));
+      if (A.burstLeft === 0) A.pauseT = rr(S.burstPause[0], S.burstPause[1]);
+    }
+  } else { A.pauseT -= dt; if (A.pauseT <= 0) A.burstLeft = rr(S.burst[0], S.burst[1] + 1) | 0; }
+}
+
+// 약점에 맞으면 그 자리에 노란 불꽃이 튄다
+function bossWeakFx(b, dt) {
+  b.weakT -= dt;
+  if (rnd() < dt * 14) {
+    const sh = Math.sin(b.heading), ch = Math.cos(b.heading), o = (b.S.rearMul ? -0.42 : rr(-0.3, 0.3)) * b.M.L;
+    fireSys.spawn(b.x + sh * o + rr(-1.5, 1.5), b.y + rr(2, 4), b.z + ch * o + rr(-1.5, 1.5), rr(-2, 2), rr(4, 8), rr(-2, 2), 0.25, 1.2, 0.4, 9, 7, 1.5, 1, 9, 0.5, 0, 0, 0.6, -100);
+  }
 }
 
 /* ==========================================================================
@@ -6184,7 +6551,7 @@ function mineCluster(range) {
   return { x: sx / bn, z: sz / bn, n: bn };
 }
 // 아이템 피해: 맞은 적 최대 체력의 비율 (기함은 따로)
-function itemFrac(b, frac, bossFrac) { return b.maxHp * (b.kind === 'boss' ? bossFrac : frac); }
+function itemFrac(b, frac, bossFrac) { return b.maxHp * (b.isBoss ? bossFrac : frac); }
 
 // 기뢰: (vx, vz) 방향으로 움직이는 무리의 길목에 진행 방향을 가로지르는 두 줄로 깐다. 움직임이 없으면 고리 모양
 function layMines(x, z, vx, vz, ringR) {
@@ -6414,7 +6781,7 @@ function nukeDetonate(x, z, t, sx, sz) {
     const b = enemies[i];
     if (!b.alive) continue;
     const dd = Math.max(0, Math.hypot(b.x - x, b.z - z) - b.M.L * 0.3);
-    if (dd < N.r) damageBoat(b, b.kind === 'boss' ? b.maxHp * N.bossFrac : 1e9, sx, sz, true);
+    if (dd < N.r) damageBoat(b, b.isBoss ? b.maxHp * N.bossFrac : 1e9, sx, sz, true);
   }
 }
 
@@ -7550,11 +7917,11 @@ function upgWaveStart() {
 
 function upgOnKill(b) {
   const v = CONFIG.cards.v;
-  if (un('loot') && b.kind !== 'boss' && rnd() < v.lootP * un('loot')) spawnCrate(b.x, b.z);     // 전리품 상자
+  if (un('loot') && !b.isBoss && rnd() < v.lootP * un('loot')) spawnCrate(b.x, b.z);     // 전리품 상자
   if (un('chain')) Upg.chainQ.push({ x: b.x, z: b.z, t: 0.25 });
   if (un('haste')) { const was = Upg.hasteT > 0; Upg.hasteT = v.hasteT; if (!was) upgApply(); }
   if (un('combo')) { Upg.comboN = Math.min(v.comboMax, Upg.comboN + 1); Upg.comboT = v.comboT; }
-  if (b.kind === 'boss') for (let k = 0; k < v.bossLoot * un('bossLoot'); k++) spawnCrate(b.x + rr(-30, 30), b.z + rr(-30, 30));
+  if (b.isBoss) for (let k = 0; k < v.bossLoot * un('bossLoot'); k++) spawnCrate(b.x + rr(-30, 30), b.z + rr(-30, 30));
   if (Upg.focusTgt === b) { Upg.focusTgt = null; Upg.focusN = 0; }
 }
 
@@ -7570,7 +7937,7 @@ function upgDealMul(b) {
     if (d < v.nearR) m += v.near * un('near');
     if (d > v.farR) m += v.far * un('far');
   }
-  if (b.kind === 'boss') m += v.bossHunt * un('bossHunt');
+  if (b.isBoss) m += v.bossHunt * un('bossHunt');
   if (b.kind === 'fast' || b.kind === 'misboat') m += v.fastHunt * un('fastHunt');
   if (un('focus') && Upg.focusTgt === b) m += v.focus * Math.min(v.focusMax, Upg.focusN) * un('focus');
   if (un('combo')) m += v.combo * Upg.comboN * un('combo');
@@ -7723,7 +8090,7 @@ function upgAfterHit(b) {
     if (Upg.focusTgt !== b) { Upg.focusTgt = b; Upg.focusN = 0; }
     Upg.focusN++; Upg.focusT = 0;
   }
-  if (un('executioner') && b.alive && b.kind !== 'boss' && b.hp > 0 && b.hp < b.maxHp * v.killAt * Math.min(2, un('executioner'))) {
+  if (un('executioner') && b.alive && !b.isBoss && b.hp > 0 && b.hp < b.maxHp * v.killAt * Math.min(2, un('executioner'))) {
     fxExplosion(b.x, b.y + 1.5, b.z, 0.9);
     b.hp = 0;
   }
@@ -8980,7 +9347,7 @@ const Music = {
     let want = 'off';
     if (Game.state === 'play' || Game.state === 'pause' || Game.state === 'cards') {
       want = 'calm';
-      for (let i = 0; i < enemies.length; i++) { const b = enemies[i]; if (b.kind === 'boss' && b.alive) { want = b.enraged ? 'rage' : 'boss'; break; } }
+      for (let i = 0; i < enemies.length; i++) { const b = enemies[i]; if (b.isBoss && b.alive) { want = b.enraged ? 'rage' : 'boss'; break; } }
     } else if (Game.state === 'menu' || Game.state === 'start') want = 'calm';
     if (want !== this.mode) {
       // 바뀔 때: 지금 소리를 짧게 줄이고 새 음악을 다음 박에서 시작한다
@@ -9802,7 +10169,7 @@ function airSpawn(kind, x, z, n) {
   a.st = 'in'; a.t = rnd() * 10; a.ph = rnd() * TAU; a.fireT = rr(1, 2); a.burst = 0; a.rocketT = rr(C.rocketEvery ? C.rocketEvery[0] : 5, 12); a.rocketN = 0; a.rocketDT = 0;
   a.orbitR = C.orbit ? rr(C.orbit[0], C.orbit[1]) : 0; a.orbitDir = rnd() < 0.5 ? 1 : -1; a.orbitT = rr(8, 14);
   a.lastX = player.x; a.lastZ = player.z; a.lost = false; a.flare = null; a.flareSet = null; a.errX = 0; a.errZ = 0; a.errT = 0; a.beepT = 0; a.downT = 0; a.trail = 0;
-  a.root.visible = true; a.body.visible = true;
+  a.root.visible = true; a.body.visible = true; a.home = null;    // home: 띄운 항공모함 (있으면)
   airs.push(a);
   return a;
 }
@@ -10242,6 +10609,10 @@ const ACH = [
   { id: 'w10', name: '열 번째 파도', desc: '한 판에 웨이브 10 도달', rw: { paint: 80 }, v: () => achWave(), n: 10 },
   { id: 'w20', name: '끝없는 바다', desc: '한 판에 웨이브 20 도달', rw: { skin: 'gold' }, v: () => achWave(), n: 20 },
   { id: 'boss1', name: '기함 격침', desc: '적 기함을 처음 격파', rw: { paint: 50 }, v: () => stv('bossKill'), n: 1 },
+  { id: 'bship', name: '거함 거포', desc: '적 전함 격파', rw: { paint: 60 }, v: () => stv('k_battleship'), n: 1 },
+  { id: 'carrier', name: '항모 킬러', desc: '적 항공모함 격파', rw: { paint: 60 }, v: () => stv('k_carrier'), n: 1 },
+  { id: 'bigsub', name: '심해의 사냥꾼', desc: '적 대형 잠수함 격파', rw: { paint: 60 }, v: () => stv('k_bigsub'), n: 1 },
+  { id: 'boss4', name: '네 함대 제독', desc: '보스 네 종류(기함·전함·항공모함·대형 잠수함) 모두 격파', rw: { paint: 150 }, v: () => ['bossKill', 'k_battleship', 'k_carrier', 'k_bigsub'].filter(k => stv(k) > 0).length, n: 4 },
   { id: 'mgBoss', name: '기관총의 신', desc: '기관총만으로 적 기함 격파', rw: { paint: 120 }, v: () => stv('mgBoss'), n: 1 },
   { id: 'flare10', name: '속임수의 달인', desc: '플레어로 적 미사일 10발 따돌리기 (누적)', rw: { pts: 40 }, v: () => stv('flareDecoy'), n: 10 },
   { id: 'noHit', name: '무결점 항해', desc: '피해 없이 웨이브 하나 클리어', rw: { paint: 60 }, v: () => stv('noHit'), n: 1 },
@@ -10641,12 +11012,12 @@ const Hud = {
     if (DIFF().label !== this.lDiff) { this.lDiff = DIFF().label; E.diff.textContent = this.lDiff; }
     // 보스 체력바
     let boss = null;
-    for (let i = 0; i < enemies.length; i++) if (enemies[i].alive && enemies[i].kind === 'boss') { boss = enemies[i]; break; }
+    for (let i = 0; i < enemies.length; i++) if (enemies[i].alive && enemies[i].isBoss) { boss = enemies[i]; break; }
     bossRef = boss;
     const sup = !boss && Special.supply && Special.supply.alive && !Special.supply.sailAway ? Special.supply : null, bbar = boss || sup;
     if (!!bbar !== this.lBossOn) { this.lBossOn = !!bbar; E.bossbar.classList.toggle("off", !bbar); }
-    const rage = !!(boss && boss.enraged), bk = sup ? 2 : (rage ? 1 : 0);
-    if (bk !== this.lRage) { this.lRage = bk; E.bossbar.classList.toggle('rage', rage); E.bossbar.classList.toggle('ally', !!sup); E.bossbar.querySelector('.lbl').textContent = sup ? '아군 보급선 · 지켜 주세요' : (rage ? '적 기함 · 격노' : '적 기함'); }
+    const rage = !!(boss && boss.enraged), bk = sup ? 2 : (rage ? 1 : (boss ? boss.kind : 0));
+    if (bk !== this.lRage) { this.lRage = bk; E.bossbar.classList.toggle('rage', rage); E.bossbar.classList.toggle('ally', !!sup); E.bossbar.querySelector('.lbl').textContent = sup ? '아군 보급선 · 지켜 주세요' : (rage ? '적 기함 · 격노' : (boss ? BOSS_INFO[boss.kind][0] : '적 기함')); }
     if (sup) { const bh = Math.ceil(sup.hp); if (bh !== this.lBossHp) { this.lBossHp = bh; E.bosshp.textContent = bh; E.bossfill.style.transform = 'scaleX(' + clamp(sup.hp / sup.maxHp, 0, 1) + ')'; } }
     if (boss) {
       const bh = Math.ceil(boss.hp);
@@ -10832,7 +11203,7 @@ const Hud = {
           ang = Math.atan2(dy, dx);
         }
         if (!M.on) { M.on = true; M.el.classList.add('on'); }
-        const boss = e.kind === 'boss', cls = e.air ? 'air' : (d > CONFIG.mg.range ? 'far' : '');     // 사거리 밖은 회색, 하늘 적은 하늘색
+        const boss = !!e.isBoss, cls = e.air ? 'air' : (d > CONFIG.mg.range ? 'far' : '');     // 사거리 밖은 회색, 하늘 적은 하늘색
         if (boss !== M.boss) { M.boss = boss; M.el.classList.toggle('boss', boss); }
         if (cls !== M.cls) { if (M.cls) M.el.classList.remove(M.cls); if (cls) M.el.classList.add(cls); M.cls = cls; }
         M.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
@@ -10942,7 +11313,7 @@ const Hud = {
       // 적: 살짝 빛나는 빨간 점, 기함은 더 큰 원. 나를 쫓는 적은 진하게, 아직 못 본 적은 흐리게, 격노한 기함은 깜빡인다
       let al = e.ai.state !== 0 ? 1 : 0.5;
       if (e.enraged) al *= 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(now * 10));
-      radarDot(c, x0, y0, (e.kind === 'boss' ? 5.5 : 2.6) * (sc < 1 ? 0.8 : 1), al, e.kind === 'boss', now + i);
+      radarDot(c, x0, y0, (e.isBoss ? 5.5 : 2.6) * (sc < 1 ? 0.8 : 1), al, !!e.isBoss, now + i);
     }
     // 하늘 적: 빨간 세모 (헬기는 크게, 드론은 작게). 진행 방향을 가리킨다
     for (let i = 0; i < airs.length; i++) {
