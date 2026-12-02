@@ -3455,53 +3455,102 @@ function ddHullNumber(gb, m, text, zc, yc, col) {
   }
 }
 
+// 적 배 선체 옆면 위의 높이 y 지점: [x, y, z]. round면 용골~차인을 둥근 배 밑(2차 베지어)으로, 아니면 각진 차인(고속정)
+function sideAtE(sec, y, round) {
+  if (y <= sec.keelY) return [0, sec.keelY, sec.zK];
+  if (!round) {
+    if (y <= sec.chineY) { const f = (y - sec.keelY) / Math.max(sec.chineY - sec.keelY, 1e-6); return [sec.chineHB * f, y, sec.zK + (sec.zC - sec.zK) * f]; }
+    if (y >= sec.sheerY) return [sec.deckHB, sec.sheerY, sec.zG];
+    const f = (y - sec.chineY) / Math.max(sec.sheerY - sec.chineY, 1e-6);
+    return [sec.chineHB + (sec.deckHB - sec.chineHB) * f, y, sec.zC + (sec.zG - sec.zC) * f];
+  }
+  // 둥근 배 밑: 용골 → (차인을 조절점으로) → 차인과 현측 끝 사이 35% 지점, 그 위는 곧은 옆면
+  const q = 0.35, c2 = [sec.chineHB + (sec.deckHB - sec.chineHB) * q, sec.chineY + (sec.sheerY - sec.chineY) * q, sec.zC + (sec.zG - sec.zC) * q];
+  if (y <= c2[1]) {
+    const y0 = sec.keelY, y1 = sec.chineY, y2 = c2[1], a = y0 - 2 * y1 + y2, b = 2 * (y1 - y0), c = y0 - y;
+    const t = clamp(Math.abs(a) < 1e-6 ? -c / b : (-b + Math.sqrt(Math.max(b * b - 4 * a * c, 0))) / (2 * a), 0, 1), u = 1 - t;
+    return [2 * t * u * sec.chineHB + t * t * c2[0], y, u * u * sec.zK + 2 * t * u * sec.zC + t * t * c2[2]];
+  }
+  if (y >= sec.sheerY) return [sec.deckHB, sec.sheerY, sec.zG];
+  const f = (y - c2[1]) / Math.max(sec.sheerY - c2[1], 1e-6);
+  return [c2[0] + (sec.deckHB - c2[0]) * f, y, c2[2] + (sec.zG - c2[2]) * f];
+}
+// 적 배·보급선 선체: 붉은 선저, 흘수선 검은 띠, 옆면, 편 구분색 띠(외판에 칠함), 갑판 가장자리·안쪽 벽·갑판, 선미판
 function addHull(gb, m, pal) {
-  const NS = 22, secs = [];
+  const round = !(m === MODELS.fast || m === MODELS.misboat), NS = m.L > 30 ? 24 : (m.L > 15 ? 24 : 20), secs = [];
   for (let i = 0; i <= NS; i++) secs.push(hullSection(m, i / NS));
-  // 외판 한 줄: 길이 방향으로는 부드럽게 잇고, 줄과 줄 사이는 각이 지게 한다
+  const sc = clamp(m.draft, 0.5, 1.7), tb = 0.1 * clamp(m.L / 13, 0.8, 2), bootC = sRGB(0x15171a);
+  const rowY = function (s) {
+    const ky = s.keelY, w0 = Math.max(-0.07 * sc, ky), w1 = Math.max(0.1 + 0.08 * sc, ky + 0.01), t1 = s.sheerY - tb * 0.6, t0 = s.sheerY - tb * 1.6;
+    const ch = Math.min(Math.max(s.chineY, w1 + 0.04), t0 - 0.02);
+    return [ky, ky + (w0 - ky) * 0.5, w0, w1, ch, t0, t1, s.sheerY];
+  };
+  const cols = [pal.bottom, pal.bottom, bootC, pal.hull, pal.hull, pal.trim, pal.hull];
+  // 격자 면: 한 묶음(r0~r1 줄) 안에서는 법선을 이웃 점으로 구해 매끄럽게, 묶음 경계는 각지게
+  function surface(r0, r1) {
+    const G = secs.map(function (s) { return rowY(s).slice(r0, r1 + 1).map(function (y) { return sideAtE(s, y, round); }); }), R = r1 - r0 + 1;
+    const N = G.map(function (col, i) {
+      return col.map(function (p, r) {
+        const A = G[Math.min(i + 1, NS)][r], B = G[Math.max(i - 1, 0)][r], C = col[Math.min(r + 1, R - 1)], D = col[Math.max(r - 1, 0)];
+        const tx = A[0] - B[0], ty = A[1] - B[1], tz = A[2] - B[2], px = C[0] - D[0], py = C[1] - D[1], pz = C[2] - D[2];
+        const nx = py * tz - pz * ty, ny = pz * tx - px * tz, nz = px * ty - py * tx, l = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        return l > 1e-7 ? [nx / l, ny / l, nz / l] : [1, 0, 0];
+      });
+    });
+    const groups = new Map();
+    for (let i = 0; i < NS; i++) for (let r = 0; r < R - 1; r++) {
+      const col = cols[r0 + r];
+      if (!groups.has(col)) groups.set(col, [[], [], [], []]);
+      const g = groups.get(col);
+      for (const [ii, jj] of [[i, r], [i, r + 1], [i + 1, r], [i, r + 1], [i + 1, r + 1], [i + 1, r]]) {
+        const p = G[ii][jj], n = N[ii][jj];
+        g[0].push(p[0], p[1], p[2]); g[1].push(n[0], n[1], n[2]); g[2].push(-p[0], p[1], p[2]); g[3].push(-n[0], n[1], n[2]);
+      }
+    }
+    groups.forEach(function (g, col) {
+      for (const k of [0, 2]) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(g[k], 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(g[k + 1], 3));
+        gb.add(geo, col);
+      }
+    });
+  }
+  if (round) surface(0, 7); else { surface(0, 4); surface(4, 7); }
+  // 갑판 가장자리·안쪽 벽·갑판 (단순한 띠)
   function strake(getA, getB, col) {
     const P = [], I = [], P2 = [], I2 = [];
-    for (let i = 0; i <= NS; i++) {
-      const a = getA(secs[i]), b = getB(secs[i]);
-      P.push(a[0], a[1], a[2], b[0], b[1], b[2]);
-      P2.push(-a[0], a[1], a[2], -b[0], b[1], b[2]);
+    for (let i = 0; i <= NS; i++) { const a = getA(secs[i]), b = getB(secs[i]); P.push(a[0], a[1], a[2], b[0], b[1], b[2]); P2.push(-a[0], a[1], a[2], -b[0], b[1], b[2]); }
+    for (let i = 0; i < NS; i++) { const a0 = i * 2, b0 = a0 + 1, a1 = a0 + 2, b1 = a0 + 3; I.push(a0, b0, a1, b0, b1, a1); I2.push(a0, a1, b0, b0, a1, b1); }
+    for (const [PP, II] of [[P, I], [P2, I2]]) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(PP, 3)); g.setIndex(II); g.computeVertexNormals();
+      gb.add(g, col);
     }
-    for (let i = 0; i < NS; i++) {
-      const a0 = i * 2, b0 = a0 + 1, a1 = a0 + 2, b1 = a0 + 3;
-      I.push(a0, b0, a1, b0, b1, a1);
-      I2.push(a0, a1, b0, b0, a1, b1);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
-    gb.add(g, col);
-    const g2 = new THREE.BufferGeometry();
-    g2.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); g2.setIndex(I2); g2.computeVertexNormals();
-    gb.add(g2, col);
   }
-  strake(function (s) { return [0, s.keelY, s.zK]; }, function (s) { return [s.chineHB, s.chineY, s.zC]; }, pal.bottom);
-  strake(function (s) { return [s.chineHB, s.chineY, s.zC]; }, function (s) { return [s.deckHB, s.sheerY, s.zG]; }, pal.hull);
   strake(function (s) { return [s.deckHB, s.sheerY, s.zG]; }, function (s) { return [s.inHB, s.sheerY, s.zG]; }, pal.dark);
   strake(function (s) { return [s.inHB, s.sheerY, s.zG]; }, function (s) { return [s.inHB, s.deckY, s.zG]; }, pal.hull2);
   strake(function (s) { return [s.inHB, s.deckY, s.zG]; }, function (s) { return [0, s.deckY, s.zG]; }, pal.deck);
-  // 선미판
-  const t = secs[0], oy = (t.keelY + t.deckY) * 0.5, z = t.zK;
-  const out = [[0, t.keelY], [t.chineHB, t.chineY], [t.deckHB, t.sheerY], [t.inHB, t.sheerY], [t.inHB, t.deckY], [0, t.deckY]];
-  const TP = [], TN = [];
-  for (let j = 0; j < out.length - 1; j++) {
-    const a = out[j], b = out[j + 1];
-    TP.push(0, oy, z, b[0], b[1], z, a[0], a[1], z, 0, oy, z, -a[0], a[1], z, -b[0], b[1], z);
-    for (let k = 0; k < 6; k++) TN.push(0, 0, -1);
+  // 선미판: 같은 높이의 좌우 점을 잇는 띠로 채워 색이 섞이지 않게
+  const t = secs[0], ys = rowY(t), tp = ys.map(function (y) { return sideAtE(t, y, round); });
+  for (let j = 0; j < tp.length - 1; j++) {
+    const a = tp[j], b = tp[j + 1], g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([a[0], a[1], a[2], -a[0], a[1], a[2], b[0], b[1], b[2], -a[0], a[1], a[2], -b[0], b[1], b[2], b[0], b[1], b[2]], 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1], 3));
+    gb.add(g, cols[j]);
   }
-  const tg = new THREE.BufferGeometry();
-  tg.setAttribute('position', new THREE.Float32BufferAttribute(TP, 3));
-  tg.setAttribute('normal', new THREE.Float32BufferAttribute(TN, 3));
-  gb.add(tg, pal.hull);
-  // 현측을 따라 두른 색 띠 (편 구분색)
-  for (let i = 0; i < NS; i++) {
-    const a = secs[i], b = secs[i + 1];
-    gb.rod(a.deckHB + 0.03, a.sheerY - 0.10, a.zG, b.deckHB + 0.03, b.sheerY - 0.10, b.zG, 0.06, pal.trim, 6);
-    gb.rod(-a.deckHB - 0.03, a.sheerY - 0.10, a.zG, -b.deckHB - 0.03, b.sheerY - 0.10, b.zG, 0.06, pal.trim, 6);
+}
+
+// 적 배 난간: 가는 기둥과 윗줄만 (여러 척이 한꺼번에 나오므로 가볍게)
+function addRailsE(gb, m, col, s0, s1, count, h) {
+  let px = 0, py = 0, pz = 0, fx = 0, fy = 0, fz = 0;
+  for (let i = 0; i <= count; i++) {
+    const sec = hullSection(m, s0 + (s1 - s0) * i / count), x = Math.max(sec.inHB - 0.04, 0.05), y = sec.sheerY, z = sec.zG;
+    gb.rod(x, y, z, x, y + h, z, 0.03, col, 3); gb.rod(-x, y, z, -x, y + h, z, 0.03, col, 3);
+    if (i) { gb.rod(px, py + h, pz, x, y + h, z, 0.026, col, 3); gb.rod(-px, py + h, pz, -x, y + h, z, 0.026, col, 3); } else { fx = x; fy = y; fz = z; }
+    px = x; py = y; pz = z;
   }
+  gb.rod(-px, py + h, pz, px, py + h, pz, 0.026, col, 3);
+  gb.rod(-fx, fy + h, fz, fx, fy + h, fz, 0.026, col, 3);
 }
 
 // 갑판 가장자리를 따라 난간을 세운다
@@ -3530,24 +3579,33 @@ function addFlag(gb, m, pal, h) {
   gb.box(0.03, h * 0.27, h * 0.44, 0, y + h * 0.84, z - 0.2 - h * 0.24, pal.accent);
 }
 
+// 적 기관총좌: 받침, 요람, 총몸, 총열과 소염기, 탄약통, 꺾인 방패 (총구 위치 mgMuzzle은 그대로)
 function addMG(gb, pal, shieldW) {
-  gb.cyl(0.09, 0.12, 0.36, 8, 0, 0.18, 0, pal.gun);
-  gb.box(0.24, 0.16, 0.42, 0, 0.42, 0.05, pal.gun);
-  gb.box(0.11, 0.13, 0.8, 0, 0.52, 0.3, pal.dark);
-  gb.cyl(0.028, 0.028, 1.0, 6, 0, 0.52, 1.15, pal.dark, Math.PI / 2);
-  gb.box(0.2, 0.22, 0.3, -0.22, 0.45, 0.1, pal.dark);
+  gb.cyl(0.09, 0.13, 0.36, 8, 0, 0.18, 0, pal.gun);
+  gb.box(0.26, 0.14, 0.36, 0, 0.42, 0.02, pal.gun);
+  gb.loft(chamferRect(0.065, -0.1, 0.62, 0.03), chamferRect(0.055, -0.08, 0.58, 0.03), 0.45, 0.6, pal.dark, true);
+  gb.cyl(0.028, 0.028, 0.95, 6, 0, 0.52, 1.1, pal.dark, Math.PI / 2);
+  gb.cyl(0.04, 0.04, 0.12, 6, 0, 0.52, 1.6, pal.dark, Math.PI / 2);
+  gb.box(0.16, 0.2, 0.24, -0.2, 0.45, 0.12, pal.trim);
   gb.box(shieldW, 0.5, 0.04, 0, 0.56, 0.5, pal.gun, -0.18);
+  for (const s of [1, -1]) gb.box(0.04, 0.42, 0.32, s * shieldW * 0.5, 0.54, 0.36, pal.gun, 0, s * 0.45, 0);
 }
 
+// 적 포탑: 아래 링, 각진 포탑 두 단, 포 방패, 조준경, 포신(덮개·몸통·포구 제동기). 포신 축과 포구 위치는 그대로
 function addTurret(tur, bar, pal, k) {
-  tur.cyl(0.82 * k, 0.9 * k, 0.2 * k, 18, 0, 0.10 * k, 0, pal.gun);
-  tur.wedge(1.55 * k, 0.78 * k, 1.9 * k, 0, 0.59 * k, -0.05 * k, pal.turret, 0.45 * k, 0.2 * k, 0.14);
-  tur.box(0.62 * k, 0.5 * k, 0.34 * k, 0, 0.58 * k, 0.82 * k, pal.gun);
-  tur.box(0.3 * k, 0.2 * k, 0.42 * k, 0.45 * k, 1.06 * k, 0.1 * k, pal.dark);
-  tur.cyl(0.24 * k, 0.24 * k, 0.06 * k, 12, -0.32 * k, 1.0 * k, -0.35 * k, pal.dark);
-  bar.cyl(0.15 * k, 0.17 * k, 0.9 * k, 10, 0, 0, 0.5 * k, pal.gun, Math.PI / 2);
-  bar.cyl(0.09 * k, 0.10 * k, 3.0 * k, 10, 0, 0, 2.0 * k, pal.dark, Math.PI / 2);
-  bar.cyl(0.14 * k, 0.14 * k, 0.34 * k, 10, 0, 0, 3.4 * k, pal.dark, Math.PI / 2);
+  tur.cyl(0.82 * k, 0.9 * k, 0.2 * k, 12, 0, 0.10 * k, 0, pal.gun);
+  const g0 = chamferRect(0.78 * k, -0.98 * k, 0.86 * k, 0.24 * k), g1 = chamferRect(0.8 * k, -1.0 * k, 0.8 * k, 0.26 * k), g2 = chamferRect(0.62 * k, -0.9 * k, 0.4 * k, 0.2 * k);
+  tur.loft(g0, g1, 0.2 * k, 0.45 * k, pal.turret, false);
+  tur.loft(g1, g2, 0.45 * k, 0.98 * k, pal.turret, true);
+  tur.box(0.62 * k, 0.5 * k, 0.3 * k, 0, 0.6 * k, 0.78 * k, pal.gun);
+  tur.box(0.3 * k, 0.18 * k, 0.4 * k, 0.4 * k, 1.05 * k, -0.2 * k, pal.dark);
+  tur.cyl(0.2 * k, 0.2 * k, 0.05 * k, 10, -0.3 * k, 1.0 * k, -0.5 * k, pal.dark);
+  tur.box(1.62 * k, 0.04 * k, 0.04 * k, 0, 0.45 * k, -0.1 * k, pal.trim);
+  bar.cyl(0.15 * k, 0.17 * k, 0.9 * k, 8, 0, 0, 0.5 * k, pal.gun, Math.PI / 2);
+  bar.cyl(0.085 * k, 0.1 * k, 3.0 * k, 8, 0, 0, 2.0 * k, pal.dark, Math.PI / 2);
+  bar.cyl(0.115 * k, 0.115 * k, 0.32 * k, 8, 0, 0, 1.6 * k, pal.dark, Math.PI / 2);
+  bar.cyl(0.14 * k, 0.14 * k, 0.34 * k, 8, 0, 0, 3.4 * k, pal.dark, Math.PI / 2);
+  for (const s of [1, -1]) bar.box(0.04 * k, 0.08 * k, 0.16 * k, s * 0.135 * k, 0, 3.4 * k, pal.gun);
 }
 
 // 내 배: 실사풍 소형 구축함. 앞에 포신 두 개짜리 함포 포탑, 그 뒤 수직 발사관(VLS), 각진 함교와 마스트,
@@ -3796,41 +3854,61 @@ function buildPlayerModel() {
   };
 }
 
+// 다각형 점들을 옆(x)으로 옮긴다 (각진 기둥을 배 가운데가 아닌 곳에 세울 때)
+function offPts(pts, dx, dz) { return pts.map(function (p) { return [p[0] + dx, p[1] + (dz || 0)]; }); }
+
+// 고속정·미사일정: 각진 차인 선체, 앞이 누운 조종실, 롤바 마스트, 선외기 두 대
 function buildFastModel(kind) {
   kind = kind || 'fast';
   const m = MODELS[kind], pal = PAL[kind];
   const hull = new GeoBuilder(), mg = new GeoBuilder();
   addHull(hull, m, pal);
   const dC = deckYAt(m, -0.9), dG = deckYAt(m, 2.1);
-  // 낮고 납작한 조종실
-  hull.wedge(1.9, 0.95, 2.6, 0, dC + 0.475, -0.9, pal.cabin, 0.95, 0.15, 0.12);
-  hull.box(1.55, 0.72, 0.04, 0, dC + 0.60, -0.15, pal.glass, -0.7854);
-  hull.box(1.7, 0.07, 1.55, 0, dC + 0.97, -1.45, pal.roof);
-  hull.box(0.03, 0.16, 2.0, 0.9, dC + 0.42, -1.1, pal.accent);
-  hull.box(0.03, 0.16, 2.0, -0.9, dC + 0.42, -1.1, pal.accent);
-  // 롤바, 레이더 돔, 안테나
-  hull.rod(0.8, dC + 0.2, -2.5, 0.72, dC + 1.75, -2.75, 0.045, pal.dark, 5);
-  hull.rod(-0.8, dC + 0.2, -2.5, -0.72, dC + 1.75, -2.75, 0.045, pal.dark, 5);
-  hull.rod(-0.72, dC + 1.75, -2.75, 0.72, dC + 1.75, -2.75, 0.045, pal.dark, 5);
+  // 조종실: 각진 선실, 앞·옆 창, 붉은 띠, 지붕과 구명뗏목 통
+  const c0 = hull.mark();
+  hull.loft(chamferRect(0.95, -2.2, 0.42, 0.16), chamferRect(0.8, -2.05, -0.5, 0.12), dC, dC + 0.95, pal.cabin, true);
+  hull.shade(c0, dC, dC + 0.5, 0.72);
+  const ws = Math.atan2(0.92, 0.95);
+  hull.box(1.36, 0.5, 0.02, 0, dC + 0.6, 0.42 - 0.92 * (0.6 / 0.95) + 0.015, pal.glass, -ws);
+  for (const sd of [1, -1]) {
+    hull.box(0.02, 0.24, 1.2, sd * 0.885, dC + 0.62, -1.05, pal.glass, 0, 0, sd * 0.16);
+    hull.box(0.02, 0.12, 2.0, sd * 0.925, dC + 0.3, -1.0, pal.accent, 0, 0, sd * 0.16);
+  }
+  hull.box(1.5, 0.06, 1.45, 0, dC + 0.98, -1.3, pal.roof);
+  hull.cyl(0.15, 0.15, 0.7, 8, 0, dC + 1.13, -1.6, pal.rail, Math.PI / 2);
+  // 롤바 마스트, 레이더 돔, 안테나, 탐조등
+  hull.rod(0.8, dC + 0.2, -2.5, 0.72, dC + 1.75, -2.75, 0.045, pal.dark, 4);
+  hull.rod(-0.8, dC + 0.2, -2.5, -0.72, dC + 1.75, -2.75, 0.045, pal.dark, 4);
+  hull.rod(-0.72, dC + 1.75, -2.75, 0.72, dC + 1.75, -2.75, 0.045, pal.dark, 4);
   _bm.makeTranslation(0, dC + 1.95, -2.75);
-  hull.add(new THREE.SphereGeometry(0.2, 10, 8), pal.rail, _bm);
-  hull.rod(0.6, dC + 1.75, -2.75, 0.75, dC + 3.6, -3.1, 0.018, pal.rail, 4);
-  // 선외기 두 대
-  hull.box(0.44, 0.9, 0.6, 0.55, 0.3, -5.55, pal.dark);
-  hull.box(0.44, 0.9, 0.6, -0.55, 0.3, -5.55, pal.dark);
-  hull.box(0.46, 0.22, 0.62, 0.55, 0.8, -5.55, pal.accent);
-  hull.box(0.46, 0.22, 0.62, -0.55, 0.8, -5.55, pal.accent);
-  hull.cyl(0.5, 0.55, 0.1, 14, 0, dG + 0.05, 2.1, pal.gun);
+  hull.add(new THREE.SphereGeometry(0.2, 8, 6), pal.rail, _bm);
+  hull.rod(0.6, dC + 1.75, -2.75, 0.75, dC + 3.6, -3.1, 0.018, pal.rail, 3);
+  hull.cyl(0.08, 0.08, 0.14, 8, -0.45, dC + 1.84, -2.7, pal.rail, Math.PI / 2);
+  // 선외기 두 대: 각진 덮개와 붉은 띠, 다리, 물막이판
+  for (const sd of [1, -1]) {
+    const x = sd * 0.55;
+    hull.loft(offPts(chamferRect(0.22, -5.85, -5.25, 0.08), x), offPts(chamferRect(0.19, -5.8, -5.32, 0.07), x), 0.5, 0.98, pal.dark, true);
+    hull.box(0.46, 0.08, 0.62, x, 0.8, -5.55, pal.accent);
+    hull.box(0.12, 0.72, 0.2, x, 0.16, -5.6, pal.dark);
+    hull.box(0.3, 0.03, 0.42, x, -0.12, -5.6, pal.dark);
+  }
+  // 앞갑판: 기관총좌 받침, 해치, 계선주
+  hull.cyl(0.5, 0.55, 0.1, 12, 0, dG + 0.05, 2.1, pal.gun);
+  { const z = 3.4, y = deckYAt(m, z); hull.box(0.5, 0.04, 0.42, 0, y + 0.02, z, pal.trim); }
+  for (const sd of [1, -1]) { const z = -3.6, sc = hullSection(m, (z + m.L * 0.5) / m.L); hull.cyl(0.06, 0.07, 0.16, 6, sd * (sc.inHB - 0.2), sc.deckY + 0.08, z, pal.dark); }
   if (kind === 'misboat') {
-    // 미사일 고속정: 뒷갑판에 비스듬히 세운 발사관 두 개 (노란 띠)
-    const dL = deckYAt(m, -3.4);
+    // 미사일 고속정: 뒷갑판에 비스듬히 세운 원통 발사관 두 개 (앞 마개 노란 띠, 뒤 마개, 받침)
+    const dL = deckYAt(m, -3.4), ra = Math.PI / 2 - 0.32, dy = Math.sin(0.32), dz = Math.cos(0.32);
     for (let sd = -1; sd <= 1; sd += 2) {
-      hull.box(0.62, 0.62, 2.6, sd * 0.62, dL + 0.75, -3.4, pal.gun, -0.32);
-      hull.box(0.64, 0.64, 0.12, sd * 0.62, dL + 1.18, -2.18, pal.accent, -0.32);
+      hull.cyl(0.3, 0.3, 2.6, 8, sd * 0.62, dL + 0.75, -3.4, pal.gun, ra);
+      hull.cyl(0.31, 0.31, 0.14, 8, sd * 0.62, dL + 0.75 + dy * 1.24, -3.4 + dz * 1.24, pal.accent, ra);
+      hull.cyl(0.31, 0.31, 0.08, 8, sd * 0.62, dL + 0.75 - dy * 1.28, -3.4 - dz * 1.28, pal.dark, ra);
+      for (const t of [-0.6, 0.5]) hull.cyl(0.33, 0.33, 0.06, 8, sd * 0.62, dL + 0.75 + dy * t, -3.4 + dz * t, pal.dark, ra);
       hull.box(0.1, 0.7, 0.1, sd * 0.62, dL + 0.3, -4.2, pal.dark);
+      hull.box(0.1, 0.5, 0.1, sd * 0.62, dL + 0.4, -2.7, pal.dark);
     }
   }
-  addRails(hull, m, pal.rail, 0.62, 0.93, 4, 0.5);
+  addRailsE(hull, m, pal.rail, 0.62, 0.93, 4, 0.5);
   addFlag(hull, m, pal, 1.3);
   addMG(mg, pal, 1.0);
   return {
@@ -3840,60 +3918,66 @@ function buildFastModel(kind) {
   };
 }
 
+// 포함·기뢰 부설함: 둥근 선체, 각진 갑판실과 함교, 팔각 굴뚝, 마스트와 회전 레이더
 function buildGunboatModel(kind) {
   kind = kind || 'gunboat';
   const m = MODELS[kind], pal = PAL[kind], layer = kind === 'minelayer';
   const hull = new GeoBuilder(), tur = new GeoBuilder(), bar = new GeoBuilder(), mg = new GeoBuilder(), radar = new GeoBuilder();
   addHull(hull, m, pal);
   const dH = deckYAt(m, -1.4), dT = deckYAt(m, 5.4), dA = deckYAt(m, -7.6);
-  // 갑판실과 그 위의 함교
-  hull.wedge(3.7, 1.5, 6.6, 0, dH + 0.75, -1.4, pal.cabin, 0.5, 0.3, 0.06);
-  for (let k = 0; k < 5; k++) {
-    hull.box(0.04, 0.3, 0.42, 1.8, dH + 0.95, -3.7 + k * 1.15, pal.glass);
-    hull.box(0.04, 0.3, 0.42, -1.8, dH + 0.95, -3.7 + k * 1.15, pal.glass);
-  }
-  hull.wedge(3.1, 1.35, 2.8, 0, dH + 2.175, 0.3, pal.cabin, 0.55, 0.2, 0.10);
-  hull.box(2.6, 0.5, 0.05, 0, dH + 2.375, 1.375, pal.glass, -0.387);
-  hull.box(0.05, 0.48, 2.0, 1.45, dH + 2.375, 0.15, pal.glass);
-  hull.box(0.05, 0.48, 2.0, -1.45, dH + 2.375, 0.15, pal.glass);
-  hull.box(3.2, 0.09, 2.5, 0, dH + 2.9, 0.15, pal.roof);
-  hull.box(3.5, 0.22, 0.03, 0, dH + 1.3, 1.49, pal.accent, -0.32);
-  // 굴뚝: 편 구분색 띠를 두른다
-  hull.cyl(0.5, 0.62, 1.9, 14, 0, dH + 2.45, -2.9, pal.cabin, -0.1);
-  hull.cyl(0.54, 0.57, 0.32, 14, 0, dH + 3.05, -2.96, pal.accent, -0.1);
-  hull.cyl(0.4, 0.5, 0.12, 14, 0, dH + 3.42, -3.0, pal.dark, -0.1);
-  // 마스트, 안테나
-  hull.rod(0, dH + 2.94, -0.7, 0, dH + 5.6, -1.05, 0.08, pal.dark, 6);
+  // 갑판실(1층): 모서리를 깎은 각진 상자, 옆 창 띠, 앞쪽 편 구분색 띠
+  const c0 = hull.mark();
+  hull.loft(chamferRect(1.85, -4.7, 1.9, 0.35), chamferRect(1.75, -4.55, 1.55, 0.3), dH, dH + 1.5, pal.cabin, true);
+  hull.shade(c0, dH, dH + 0.7, 0.72);
+  for (const sd of [1, -1]) hull.box(0.02, 0.26, 5.0, sd * 1.8, dH + 0.95, -1.5, pal.glass, 0, 0, sd * 0.066);
+  hull.box(3.4, 0.2, 0.02, 0, dH + 1.25, 1.62, pal.accent, -0.229);
+  // 함교(2층): 앞으로 누운 창, 옆 창, 지붕, 날개
+  const c1 = hull.mark();
+  hull.loft(chamferRect(1.55, -1.1, 1.7, 0.28), chamferRect(1.4, -0.9, 1.15, 0.22), dH + 1.5, dH + 2.85, pal.cabin, true);
+  hull.shade(c1, dH + 1.5, dH + 1.9, 0.8);
+  hull.box(2.5, 0.45, 0.02, 0, dH + 2.375, 1.36, pal.glass, -0.387);
+  for (const sd of [1, -1]) { hull.box(0.02, 0.4, 1.8, sd * 1.465, dH + 2.375, 0.3, pal.glass, 0, 0, sd * 0.11); hull.box(0.6, 0.06, 0.8, sd * 1.75, dH + 2.35, 1.0, pal.hull2); }
+  hull.box(3.0, 0.09, 2.4, 0, dH + 2.9, 0.4, pal.roof);
+  // 굴뚝: 팔각 기둥, 편 구분색 띠, 검은 꼭대기
+  const f0 = chamferRect(0.55, -3.5, -2.3, 0.22), f1 = chamferRect(0.47, -3.62, -2.55, 0.19);
+  hull.loft(f0, f1, dH + 1.5, dH + 2.85, pal.cabin, false);
+  hull.loft(f1, offPts(f1, 0, -0.03), dH + 2.85, dH + 3.15, pal.accent, false);
+  hull.loft(offPts(f1, 0, -0.03), chamferRect(0.4, -3.6, -2.7, 0.16), dH + 3.15, dH + 3.35, pal.dark, true);
+  // 마스트와 활대, 레이더 받침, 안테나
+  hull.rod(0, dH + 2.94, -0.7, 0, dH + 5.6, -1.05, 0.08, pal.dark, 5);
+  hull.rod(0.5, dH + 2.94, -0.9, 0, dH + 4.4, -0.95, 0.04, pal.dark, 4);
+  hull.rod(-0.5, dH + 2.94, -0.9, 0, dH + 4.4, -0.95, 0.04, pal.dark, 4);
   hull.rod(-1.3, dH + 4.7, -0.94, 1.3, dH + 4.7, -0.94, 0.035, pal.dark, 4);
   hull.rod(-0.8, dH + 5.2, -1.0, 0.8, dH + 5.2, -1.0, 0.03, pal.dark, 4);
   hull.box(0.16, 0.12, 0.5, 0, dH + 4.02, -0.62, pal.dark);
-  hull.rod(1.2, dH + 2.94, -0.9, 1.4, dH + 6.2, -1.6, 0.022, pal.rail, 4);
-  hull.rod(-1.2, dH + 2.94, -0.9, -1.4, dH + 6.2, -1.6, 0.022, pal.rail, 4);
-  // 포대, 구명정 통, 뒷갑판
-  hull.cyl(1.4, 1.5, 0.3, 20, 0, dT + 0.15, 5.4, pal.gun);
-  for (let k = 0; k < 2; k++) {
-    hull.cyl(0.3, 0.3, 1.0, 10, 2.15, dH + 0.45, -5.4 - k * 1.3, pal.rail, Math.PI / 2);
-    hull.cyl(0.3, 0.3, 1.0, 10, -2.15, dH + 0.45, -5.4 - k * 1.3, pal.rail, Math.PI / 2);
-  }
-  hull.box(1.2, 0.6, 1.0, 0, dA + 0.3, -7.6, pal.dark);
+  hull.rod(1.2, dH + 2.94, -0.9, 1.4, dH + 6.2, -1.6, 0.022, pal.rail, 3);
+  hull.rod(-1.2, dH + 2.94, -0.9, -1.4, dH + 6.2, -1.6, 0.022, pal.rail, 3);
+  // 포대 받침, 구명정 통, 뒷갑판 구조물, 앞 장비
+  hull.cyl(1.4, 1.5, 0.3, 16, 0, dT + 0.15, 5.4, pal.gun);
+  for (let k = 0; k < 2; k++) for (const sd of [1, -1]) hull.cyl(0.3, 0.3, 1.0, 8, sd * 2.15, dH + 0.45, -5.4 - k * 1.3, pal.rail, Math.PI / 2);
+  hull.loft(chamferRect(0.6, -8.1, -7.1, 0.15), chamferRect(0.55, -8.0, -7.25, 0.13), dA, dA + 0.6, pal.dark, true);
   hull.box(0.5, 0.35, 0.5, 0, deckYAt(m, 8.3) + 0.17, 8.3, pal.gun);
+  for (const sd of [1, -1]) for (const z of [7.0, -6.4]) { const sc = hullSection(m, (z + m.L * 0.5) / m.L); hull.cyl(0.08, 0.09, 0.2, 6, sd * (sc.inHB - 0.3), sc.deckY + 0.1, z, pal.dark); }
   if (layer) {
-    // 기뢰 부설함: 뒷갑판 양쪽에 기뢰를 줄지어 실은 레일
+    // 기뢰 부설함: 뒷갑판 양쪽 레일 위에 줄지어 실은 기뢰 (뿔 달린 공)
     const dR = deckYAt(m, -5.5);
     for (let sd = -1; sd <= 1; sd += 2) {
       hull.box(0.12, 0.12, 6.0, sd * 1.7, dR + 0.1, -5.6, pal.rail);
       for (let k = 0; k < 4; k++) {
-        _bm.makeTranslation(sd * 1.7, dR + 0.6, -3.4 - k * 1.45);
-        hull.add(new THREE.SphereGeometry(0.5, 10, 8), pal.dark, _bm);
-        hull.box(0.14, 0.14, 0.14, sd * 1.7, dR + 1.15, -3.4 - k * 1.45, pal.accent);
+        const z = -3.4 - k * 1.45;
+        _bm.makeTranslation(sd * 1.7, dR + 0.6, z);
+        hull.add(new THREE.SphereGeometry(0.5, 7, 5), pal.dark, _bm);
+        hull.box(0.14, 0.14, 0.14, sd * 1.7, dR + 1.15, z, pal.accent);
+        hull.box(0.6, 0.06, 0.06, sd * 1.7, dR + 0.9, z, pal.dark);
       }
     }
   }
-  addRails(hull, m, pal.rail, 0.02, 0.93, 16, 0.85);
+  addRailsE(hull, m, pal.rail, 0.02, 0.93, 14, 0.85);
   addFlag(hull, m, pal, 2.0);
   addMG(mg, pal, 0.9);
   if (!layer) addTurret(tur, bar, pal, 1.3);
   radar.box(2.0, 0.16, 0.26, 0, 0, 0, pal.rail);
+  radar.box(1.9, 0.05, 0.05, 0, 0.1, 0.1, pal.dark);
   radar.box(0.24, 0.24, 0.24, 0, -0.12, 0, pal.dark);
   return {
     hullGeo: hull.build(), cabinGeo: null, turretGeo: layer ? null : tur.build(), barrelGeo: layer ? null : bar.build(), mgGeo: mg.build(), radarGeo: radar.build(),
@@ -3903,50 +3987,54 @@ function buildGunboatModel(kind) {
   };
 }
 
+// 보스(기함): 둥근 큰 선체, 3단 각진 상부구조물, 팔각 굴뚝 둘, 삼각 마스트, 앞뒤 포탑
 function buildBossModel() {
   const m = MODELS.boss, pal = PAL.boss;
   const hull = new GeoBuilder(), tur = new GeoBuilder(), bar = new GeoBuilder(), mg = new GeoBuilder(), radar = new GeoBuilder();
   addHull(hull, m, pal);
   const dH = deckYAt(m, -2.5), dF = deckYAt(m, 10.5), dA = deckYAt(m, -13);
-  // 갑판실 3단과 함교
-  hull.wedge(6.6, 2.4, 13, 0, dH + 1.2, -2.5, pal.cabin, 0.5, 0.4, 0.05);
-  for (let k = 0; k < 8; k++) {
-    hull.box(0.05, 0.45, 0.6, 3.25, dH + 1.5, -8 + k * 1.6, pal.glass);
-    hull.box(0.05, 0.45, 0.6, -3.25, dH + 1.5, -8 + k * 1.6, pal.glass);
-  }
-  hull.wedge(5.4, 2.0, 7.5, 0, dH + 3.4, -0.6, pal.cabin, 0.6, 0.3, 0.08);
-  hull.wedge(4.6, 1.7, 3.6, 0, dH + 5.25, 1.4, pal.cabin, 0.7, 0.2, 0.1);
-  hull.box(4.0, 0.6, 0.06, 0, dH + 5.45, 3.15, pal.glass, -0.35);
-  hull.box(0.06, 0.55, 2.6, 2.15, dH + 5.45, 1.2, pal.glass);
-  hull.box(0.06, 0.55, 2.6, -2.15, dH + 5.45, 1.2, pal.glass);
+  // 1층: 모서리 깎은 긴 갑판실, 옆 창 띠, 앞 편 구분색 띠
+  const c0 = hull.mark();
+  hull.loft(chamferRect(3.3, -9.0, 4.0, 0.6), chamferRect(3.15, -8.8, 3.6, 0.5), dH, dH + 2.4, pal.cabin, true);
+  hull.shade(c0, dH, dH + 1.0, 0.72);
+  for (const sd of [1, -1]) hull.box(0.02, 0.4, 10.5, sd * 3.25, dH + 1.5, -2.6, pal.glass, 0, 0, sd * 0.06);
+  hull.box(6.5, 0.35, 0.02, 0, dH + 2.0, 3.68, pal.accent, -0.17);
+  // 2층과 함교
+  const c1 = hull.mark();
+  hull.loft(chamferRect(2.7, -4.35, 3.15, 0.45), chamferRect(2.55, -4.15, 2.6, 0.4), dH + 2.4, dH + 4.4, pal.cabin, true);
+  hull.loft(chamferRect(2.3, -0.4, 3.2, 0.35), chamferRect(2.15, -0.25, 2.5, 0.3), dH + 4.4, dH + 6.1, pal.cabin, true);
+  hull.shade(c1, dH + 2.4, dH + 3.2, 0.8);
+  hull.box(4.0, 0.6, 0.02, 0, dH + 5.45, 2.98, pal.glass, -0.39);
+  for (const sd of [1, -1]) { hull.box(0.02, 0.55, 2.6, sd * 2.2, dH + 5.45, 1.2, pal.glass, 0, 0, sd * 0.09); hull.box(0.02, 0.3, 5.5, sd * 2.66, dH + 3.5, -0.6, pal.glass, 0, 0, sd * 0.075); }
   hull.box(4.8, 0.12, 3.4, 0, dH + 6.15, 1.2, pal.roof);
-  hull.box(6.65, 0.35, 0.04, 0, dH + 2.05, 3.97, pal.accent, -0.2);
-  // 굴뚝 2개 (붉은 띠)
+  // 굴뚝 둘: 팔각 기둥, 붉은 띠, 검은 꼭대기
   for (let k = 0; k < 2; k++) {
-    const z = -4.6 - k * 3.6;
-    hull.cyl(0.85, 1.05, 3.2, 16, 0, dH + 3.9, z, pal.cabin, -0.12);
-    hull.cyl(0.9, 0.95, 0.45, 16, 0, dH + 4.85, z - 0.12, pal.accent, -0.12);
-    hull.cyl(0.7, 0.85, 0.16, 16, 0, dH + 5.5, z - 0.2, pal.dark, -0.12);
+    const z = -4.6 - k * 3.6, g0 = chamferRect(1.0, z - 1.1, z + 1.0, 0.4), g1 = chamferRect(0.85, z - 1.25, z + 0.6, 0.34);
+    hull.loft(g0, g1, dH + 2.4, dH + 4.85, pal.cabin, false);
+    hull.loft(g1, offPts(g1, 0, -0.05), dH + 4.85, dH + 5.3, pal.accent, false);
+    hull.loft(offPts(g1, 0, -0.05), chamferRect(0.75, z - 1.3, z + 0.4, 0.3), dH + 5.3, dH + 5.55, pal.dark, true);
   }
-  // 삼각 마스트, 안테나, 신호기
-  hull.rod(0, dH + 6.2, 0.2, 0, dH + 11.5, -0.6, 0.13, pal.dark, 6);
-  hull.rod(1.6, dH + 6.2, -0.6, 0, dH + 9.5, -0.5, 0.08, pal.dark, 5);
-  hull.rod(-1.6, dH + 6.2, -0.6, 0, dH + 9.5, -0.5, 0.08, pal.dark, 5);
+  // 삼각 마스트, 활대, 안테나
+  hull.rod(0, dH + 6.2, 0.2, 0, dH + 11.5, -0.6, 0.13, pal.dark, 5);
+  hull.rod(1.6, dH + 6.2, -0.6, 0, dH + 9.5, -0.5, 0.08, pal.dark, 4);
+  hull.rod(-1.6, dH + 6.2, -0.6, 0, dH + 9.5, -0.5, 0.08, pal.dark, 4);
   hull.rod(-2.2, dH + 9.6, -0.5, 2.2, dH + 9.6, -0.5, 0.05, pal.dark, 4);
   hull.rod(-1.4, dH + 10.6, -0.55, 1.4, dH + 10.6, -0.55, 0.04, pal.dark, 4);
-  hull.rod(1.8, dH + 6.2, -0.3, 2.1, dH + 12.5, -1.2, 0.03, pal.rail, 4);
-  hull.rod(-1.8, dH + 6.2, -0.3, -2.1, dH + 12.5, -1.2, 0.03, pal.rail, 4);
-  // 포대 받침 2개, 측면 기관총좌, 구명정, 함수 장비
-  hull.cyl(2.0, 2.2, 0.4, 22, 0, dF + 0.2, 10.5, pal.gun);
-  hull.cyl(2.0, 2.2, 0.4, 22, 0, dA + 0.2, -13, pal.gun);
-  for (let k = 0; k < 2; k++) {
-    const sd = k ? 1 : -1;
-    hull.cyl(0.55, 0.6, 0.5, 12, sd * 3.6, dH + 2.65, -1.5, pal.gun);
+  hull.box(1.0, 0.1, 0.8, 0, dH + 8.0, -0.4, pal.dark);
+  hull.rod(1.8, dH + 6.2, -0.3, 2.1, dH + 12.5, -1.2, 0.03, pal.rail, 3);
+  hull.rod(-1.8, dH + 6.2, -0.3, -2.1, dH + 12.5, -1.2, 0.03, pal.rail, 3);
+  // 포대 받침 둘, 측면 기관총좌, 구명정, 함수 장비, 계선주
+  hull.cyl(2.0, 2.2, 0.4, 16, 0, dF + 0.2, 10.5, pal.gun);
+  hull.cyl(2.0, 2.2, 0.4, 16, 0, dA + 0.2, -13, pal.gun);
+  for (const sd of [1, -1]) {
+    hull.cyl(0.55, 0.6, 0.5, 8, sd * 3.6, dH + 2.65, -1.5, pal.gun);
     hull.box(0.25, 0.25, 1.4, sd * 3.6, dH + 3.05, -0.9, pal.dark);
-    for (let j = 0; j < 3; j++) hull.cyl(0.42, 0.42, 1.5, 10, sd * 3.85, dH + 0.6, -6.5 - j * 2.0, pal.rail, Math.PI / 2);
+    hull.box(0.9, 0.45, 0.04, sd * 3.6, dH + 3.1, -0.4, pal.gun, -0.2);
+    for (let j = 0; j < 2; j++) hull.cyl(0.42, 0.42, 1.5, 8, sd * 3.85, dH + 0.6, -6.5 - j * 2.4, pal.rail, Math.PI / 2);
+    for (const z of [14.0, -16.0]) { const sc = hullSection(m, (z + m.L * 0.5) / m.L); hull.cyl(0.12, 0.13, 0.3, 6, sd * (sc.inHB - 0.45), sc.deckY + 0.15, z, pal.dark); }
   }
   hull.box(1.0, 0.5, 0.8, 0, deckYAt(m, 15.5) + 0.25, 15.5, pal.gun);
-  addRails(hull, m, pal.rail, 0.02, 0.94, 26, 1.0);
+  addRailsE(hull, m, pal.rail, 0.02, 0.94, 14, 1.0);
   addFlag(hull, m, pal, 3.0);
   addMG(mg, pal, 1.2);
   addTurret(tur, bar, pal, 1.75);
@@ -3979,15 +4067,20 @@ function buildSubModel() {
   const hull = new GeoBuilder(), mg = new GeoBuilder();
   addHull(hull, m, pal);
   const d0 = deckYAt(m, 1.5);
-  // 둥근 등판
-  hull.cyl(1.55, 1.55, 17, 18, 0, d0 - 0.35, -1.2, pal.hull, Math.PI / 2);
-  hull.wedge(1.7, 2.6, 4.6, 0, d0 + 1.6, 2.2, pal.cabin, 0.35, 0.25, 0.2);
+  // 몸통: 둥근 뱃머리와 가늘어지는 꼬리의 회전체 (예전 원통과 같은 길이·굵기)
+  const prof = [[0, -9.7], [0.55, -9.3], [0.95, -8.4], [1.3, -6.8], [1.55, -4.5], [1.55, 4.3], [1.45, 5.8], [1.12, 6.8], [0.6, 7.25], [0, 7.4]].map(function (q) { return new THREE.Vector2(q[0], q[1]); });
+  hull.add(new THREE.LatheGeometry(prof, 12), pal.hull, new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, d0 - 0.35, 0));
+  // 함교탑(세일): 앞이 둥근 각진 기둥, 세일 날개, 편 구분색 띠, 잠망경·안테나
+  hull.loft(chamferRect(0.85, -0.1, 4.5, 0.55), chamferRect(0.7, 0.4, 4.1, 0.45), d0 + 0.3, d0 + 2.9, pal.cabin, true);
   hull.box(3.6, 0.12, 0.9, 0, d0 + 2.2, 2.6, pal.cabin);
-  hull.box(1.72, 0.18, 4.0, 0, d0 + 2.0, 2.0, pal.accent);
-  hull.rod(0, d0 + 2.9, 2.6, 0, d0 + 4.6, 2.6, 0.09, pal.dark, 6);
-  hull.rod(0.35, d0 + 2.9, 1.8, 0.35, d0 + 4.0, 1.8, 0.06, pal.dark, 5);
+  hull.box(1.5, 0.18, 3.5, 0, d0 + 2.0, 2.2, pal.accent);
+  hull.rod(0, d0 + 2.9, 2.6, 0, d0 + 4.6, 2.6, 0.09, pal.dark, 5);
+  hull.rod(0.35, d0 + 2.9, 1.8, 0.35, d0 + 4.0, 1.8, 0.06, pal.dark, 4);
+  hull.rod(-0.3, d0 + 2.9, 1.2, -0.3, d0 + 3.6, 1.2, 0.05, pal.dark, 4);
+  // 꼬리 십자 방향타와 수평타, 뱃머리 수평타
   hull.box(0.16, 1.6, 1.6, 0, d0 - 0.2, -10.5, pal.dark);
   hull.box(3.0, 0.12, 0.9, 0, d0 - 0.4, -10.4, pal.dark);
+  hull.box(2.4, 0.08, 0.6, 0, d0 - 0.2, 5.6, pal.dark);
   addMG(mg, pal, 0.4);
   return {
     hullGeo: hull.build(), cabinGeo: null, turretGeo: null, barrelGeo: null, mgGeo: mg.build(), radarGeo: null,
@@ -4013,7 +4106,7 @@ function buildSupplyModel() {
   cabin.box(6.0, 0.4, 0.05, 0, yb + 3.9, zb + 2.5, pal.glass);
   cabin.box(1.2, 2.4, 1.2, 0, yb + 5.6, zb - 1, pal.accent);
   cabin.rod(0, yb + 4.4, zb + 1.2, 0, yb + 7.2, zb + 1.2, 0.08, pal.dark, 5);
-  addRails(hull, m, pal.rail, 0.02, 0.95, 16, 0.8);
+  addRailsE(hull, m, pal.rail, 0.02, 0.95, 16, 0.8);
   addMG(mg, pal, 0.4);
   return {
     hullGeo: hull.build(), cabinGeo: cabin.build(), turretGeo: null, barrelGeo: null, mgGeo: mg.build(), radarGeo: null,
