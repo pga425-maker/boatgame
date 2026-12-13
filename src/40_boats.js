@@ -17,7 +17,7 @@ const MODELS = {
   supply:  { L: 30.0, B: 7.2, draft: 1.50, free: 2.10, bowRise: 0.30, bulwark: 0.30, rake: 1.6, topY: 8.5, lift: 0.04 },
   // 새 보스 셋: 전함, 항공모함, 대형 잠수함(잠수함 모양을 1.4배로 키운 것)
   battleship: { L: 40.0, B: 9.4, draft: 1.90, free: 2.60, bowRise: 0.36, bulwark: 0.30, rake: 2.2, topY: 11.5, lift: 0.03 },
-  carrier: { L: 46.0, B: 9.0, draft: 1.90, free: 2.90, bowRise: 0.22, bulwark: 0.30, rake: 2.0, topY: 12.5, lift: 0.03 },
+  carrier: { L: 59.8, B: 11.7, draft: 2.47, free: 3.77, bowRise: 0.22, bulwark: 0.39, rake: 2.6, topY: 16.25, lift: 0.03 },   // CARRIER_BASE를 CARRIER_K배로 키운 치수
   bigsub:  { L: 33.6, B: 4.76, draft: 2.24, free: 0.77, bowRise: 0.12, bulwark: 0.03, rake: 3.36, topY: 5.9, lift: 0.02 }
 };
 // 보스로 다루는 배 종류 (체력바·보상·레이더 표시 등)
@@ -1152,8 +1152,10 @@ function buildBattleshipModel() {
 }
 
 // 항공모함: 넓은 비행갑판(옆으로 조금 튀어나옴), 오른쪽 함교탑(아일랜드), 갑판 표시, 세워 둔 드론
+// 항공모함은 이 치수로 만든 뒤 통째로 CARRIER_K배 키운다 (MODELS.carrier = 이 치수 × CARRIER_K)
+const CARRIER_K = 1.3, CARRIER_BASE = { L: 46.0, B: 9.0, draft: 1.90, free: 2.90, bowRise: 0.22, bulwark: 0.30, rake: 2.0, topY: 12.5, lift: 0.03 };
 function buildCarrierModel() {
-  const m = MODELS.carrier, pal = PAL.carrier;
+  const m = CARRIER_BASE, pal = PAL.carrier, K = CARRIER_K;
   const hull = new GeoBuilder(), mg = new GeoBuilder(), radar = new GeoBuilder();
   addHull(hull, m, pal);
   const dH = deckYAt(m, 0), fy = dH + 2.6, hw = 5.6, z0 = -22.6, z1 = 21.0, white = sRGB(0xd9dde0), yel = sRGB(0xe0b020);
@@ -1195,11 +1197,12 @@ function buildCarrierModel() {
   addMG(mg, pal, 1.0);
   radar.box(2.6, 0.2, 0.35, 0, 0, 0, pal.rail);
   radar.box(0.3, 0.3, 0.3, 0, -0.16, 0, pal.dark);
+  const hullGeo = hull.build(); hullGeo.scale(K, K, K);
   return {
-    hullGeo: hull.build(), cabinGeo: null, turretGeo: null, barrelGeo: null, mgGeo: mg.build(), radarGeo: radar.build(),
+    hullGeo: hullGeo, cabinGeo: null, turretGeo: null, barrelGeo: null, mgGeo: mg.build(), radarGeo: radar.build(),
     turretPos: null, barrelPos: null, muzzleZ: 0,
-    mgPos: new THREE.Vector3(ix, fy + 4.86, 0.4), mgMuzzle: new THREE.Vector3(0, 0.52, 1.68),
-    radarPos: new THREE.Vector3(ix, fy + 8.4, -1.2), eyePos: null, deckY: fy
+    mgPos: new THREE.Vector3(ix, fy + 4.86, 0.4).multiplyScalar(K), mgMuzzle: new THREE.Vector3(0, 0.52, 1.68),
+    radarPos: new THREE.Vector3(ix, fy + 8.4, -1.2).multiplyScalar(K), eyePos: null, deckY: fy * K, k: K
   };
 }
 

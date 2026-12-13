@@ -483,13 +483,13 @@ const CONFIG = {
     // 항공모함: 함포가 없고 근접 기관총만. 몇 초마다 갑판에서 드론(가끔 헬기)을 띄운다.
     //   약점: 띄우는 동안(openT초) 갑판이 열려 openMul배 피해. 격침하면 띄운 항공기가 모두 추락
     carrier: {
-      health: 1000, hpMul: 0.9,
+      health: 1000, hpMul: 0.65,
       maxSpeed: 11, reverseSpeed: 3, accel: 3.2, brake: 3.2, dragLinear: 0.10, throttleResponse: 1.0,
       turnRate: 0.34, turnRefSpeed: 7, yawResponse: 1.0, sideGrip: 5.8, turnDrag: 0.12, bankAngle: 0.04, bowLift: 0.02,
       turretSlew: 1.1, sprayRate: 220,
       mgDamage: 1.5, mgRate: 14, mgSpeed: 320, mgRange: 600, burst: [10, 16], burstPause: [1.2, 2.0],
       orbit: [320, 440],
-      launchEvery: [13, 17], launchN: 2, heliEvery: 3, airMax: 6, openT: 3.5, openMul: 2.0
+      launchEvery: [12, 12], launchN: 2, heliEvery: 2, airMax: 6, openT: 3.5, openMul: 2.0   // launchEvery초마다 드론 launchN대, heliEvery번째마다 헬기 1대를 더
     },
     // 대형 잠수함: 물속(무적)을 빠르게 돌다가 떠오르기 surfWarn초 전 거품 고리로 알린 뒤 떠올라 어뢰를 부채꼴로 쏜다.
     //   약점: 떠 있는 upTime초 동안만 맞는다. 잠수 중에는 물거품 자국이 따라오므로 어디서 떠오를지 짐작할 수 있다
