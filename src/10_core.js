@@ -475,7 +475,7 @@ const CONFIG = {
       orbit: [260, 360],
       salvoEvery: [9, 12],    // 주포 일제 사격 간격(초)
       salvoWarn: 2.2,         // 붉은 원으로 알린 뒤 쏘기까지의 시간
-      salvoShells: 6, salvoDamage: 12, salvoSplash: 9, salvoRadius: 15, salvoSpread: 26,   // 포탄 수·직격·범위 피해·폭발 반경·떨어지는 범위(m)
+      salvoShells: 9, salvoR: 50, salvoZone: 36,   // 포탄 수(연출)·붉은 원 반지름(m)·원 안에 있으면 무조건 입는 피해. 포탄 자체는 피해가 없다
       salvoRange: [150, 760], salvoLead: 0.55,   // 쏘는 거리 범위, 내 움직임을 앞서 겨누는 정도 (1이면 그대로 가면 맞는 자리)
       shellSpeed: 120, shellGravity: 22,
       rearArc: 0.6, rearMul: 1.6
@@ -572,12 +572,16 @@ const CONFIG = {
   air: {
     heli: { hp: 90, alt: [30, 42], speed: 40, orbit: [230, 360], mgDamage: 1.5, mgRate: 11, mgSpeed: 320, mgRange: 520, burst: [6, 10], burstPause: [1.3, 2.3],
       rocketEvery: [8, 11], rockets: 4, rocketDmg: 9, rocketR: 10, rocketSpeed: 150, from: 5, every: 4, max: 3,
-      // 헬기 전용 특수 공격: every초마다 레이저 조준 미사일과 폭격을 번갈아 한다
+      // 헬기 전용 특수 공격: specEvery초마다 EMP → 폭격 → 유도 미사일 순으로 하나씩 돌아가며 한다
       specEvery: [12, 16],
-      // 레이저 조준 미사일: lock초 동안 빨간 레이저로 비춘 뒤 유도 미사일 1발. 섬·연막에 가리면 조준이 끊기고, 미사일은 플레어로 떼어낸다
-      lock: 2.0, lockRange: [150, 600], hfDmg: 25, hfRadius: 8, hfSpeed: 95, hfTurn: 1.0,
-      // 폭격: 내 자리(앞서 겨눔 bombLead)에 붉은 원을 bombWarn초 띄운 뒤 폭탄 bombN발이 원 안(bombSpread m)에 떨어진다
-      bombWarn: 2.4, bombN: 8, bombDmg: 10, bombSplash: 8, bombRadius: 14, bombSpread: 32, bombFlight: 2.2, bombLead: 0.5, bombRange: [120, 560],
+      // EMP: lock초 동안 빨간 레이저로 비춘 뒤 붉은 원(반지름 empR)을 empWarn초 띄우고 터진다. 원 안에 있으면 empStun초 동안 엔진 정지·B-2류 아이템 사용 불가.
+      //   섬·연막에 가리면 조준이 끊긴다. empLead: 내가 가는 쪽을 앞서 겨누는 정도
+      lock: 2.0, lockRange: [150, 600], empWarn: 2.0, empR: 30, empStun: 3.0, empLead: 0.5,
+      // 유도 미사일: 조준 없이 바로 1발. 플레어로 떼어낸다
+      hfRange: [150, 600], hfDmg: 25, hfRadius: 8, hfSpeed: 95, hfTurn: 1.0,
+      // 폭격: 내 자리(앞서 겨눔 bombLead)에 붉은 원(반지름 bombR)을 bombWarn초 띄운 뒤, 원 안에 있으면 무조건 bombZone 피해.
+      //   폭탄 bombN발은 원 전체에 떨어지는 연출 (폭탄 자체는 피해가 없다)
+      bombWarn: 2.4, bombN: 12, bombR: 56, bombZone: 24, bombFlight: 2.2, bombLead: 0.5, bombRange: [120, 560],
       // 회피: 내 미사일이 dodgeR m 안에 오면 dodgeP 확률로 옆으로 빠지며 섬광탄을 뿌려 미사일을 따돌린다
       dodgeP: 0.35, dodgeR: 70 },
     drone: { hp: 5, alt: [14, 24], speed: 44, diveSpeed: 64, diveR: 150, dmg: 13, r: 9, from: 4, size: [4, 11], decoyP: 0.65 }
