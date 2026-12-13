@@ -10,7 +10,7 @@ const Input = {
 };
 
 // state: menu(시작 화면) → play ↔ pause → dying(격침 연출) → result(결과 화면)
-const Game = { cardT: 0, envKey: 'sunset', slowT: 0, state: 'menu', diffKey: 'normal', items: [], shieldT: 0, boost: CONFIG.boost.max, bonus: 0, missiles: 0, flares: 0, flareT: 0, kSteer: 0, boostOn: false, boostIdle: 9, pendingResume: false, resumeAskT: 0, pausedAt: 0, deathT: 0, lockFails: 0, skipped: [], skipArmT: 0, skipBtnArm: false, smokes: 0, smokeCD: 0, smokeAutoT: 0, paintRun: 0, waveHurt: false };
+const Game = { cardT: 0, envKey: 'sunset', slowT: 0, state: 'menu', diffKey: 'normal', items: [], shieldT: 0, empT: 0, boost: CONFIG.boost.max, bonus: 0, missiles: 0, flares: 0, flareT: 0, kSteer: 0, boostOn: false, boostIdle: 9, pendingResume: false, resumeAskT: 0, pausedAt: 0, deathT: 0, lockFails: 0, skipped: [], skipArmT: 0, skipBtnArm: false, smokes: 0, smokeCD: 0, smokeAutoT: 0, paintRun: 0, waveHurt: false };
 
 const Cam = {
   yaw: 0, pitch: CONFIG.camera.pitch,   // 조준 방향 (월드 기준)
@@ -476,6 +476,7 @@ function playerControl(dt) {
     if (thr >= 0) thr = Math.max(thr, Math.min(1, ax * CONFIG.touch.throttleGain));   // 옆으로만 밀어도 앞으로 가속
     steer = clamp(steer - jx * (1 - sc + sc * ax), -1, 1);
   }
+  if (Game.empT > 0) { thr = 0; steer = 0; Game.kSteer = 0; }       // 적 헬기 EMP에 맞음: 엔진·타가 멈춘다
   P.inThrottle = thr;
   P.inSteer = steer;
   // 부스트: 게이지를 쓰고, 멈추면 잠시 뒤 다시 찬다

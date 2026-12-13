@@ -64,7 +64,7 @@ function shellImpact(s, x, y, z, boat, t) {
     fxExplosion(x, y, z, 0.8 * s.scale);
     Sound.playAt('explosion', x, z, 0.8, rr(1.0, 1.25));
     if (fromPlayer) upgShellHit(s, boat, x, z);
-    damageBoat(boat, s.dmg, s.sx, s.sz, fromPlayer);
+    if (s.dmg > 0 || fromPlayer) damageBoat(boat, s.dmg, s.sx, s.sz, fromPlayer);     // 피해 0인 연출용 포탄(구역 공격)은 맞아도 피해를 주지 않는다
   } else {
     fxWaterColumn(x, z, s.scale, t);
     Sound.playAt('splashBig', x, z, 1.0, rr(0.9, 1.1));
@@ -81,12 +81,12 @@ function shellImpact(s, x, y, z, boat, t) {
     }
     if (airs.length) airSplash(x, y, z, s.radius, s.splash, true);
   } else {
-    if (player.alive && player !== boat) {
+    if (player.alive && player !== boat && s.splash > 0) {
       const dx = player.x - x, dz = player.z - z, d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - player.M.L * 0.3);
       if (d < s.radius) damageBoat(player, s.splash * Math.pow(1 - d / s.radius, 1.2), s.sx, s.sz, false);
     }
     const sp = Special.supply;
-    if (sp && sp.alive && sp !== boat) { const d = Math.max(0, Math.hypot(sp.x - x, sp.z - z) - sp.M.L * 0.3); if (d < s.radius) damageBoat(sp, s.splash * Math.pow(1 - d / s.radius, 1.2), s.sx, s.sz, false); }
+    if (sp && sp.alive && sp !== boat && s.splash > 0) { const d = Math.max(0, Math.hypot(sp.x - x, sp.z - z) - sp.M.L * 0.3); if (d < s.radius) damageBoat(sp, s.splash * Math.pow(1 - d / s.radius, 1.2), s.sx, s.sz, false); }
   }
   DSRC = 'item'; HM = false;
 }
@@ -1304,7 +1304,7 @@ function spawnEnemy(kind, x, z, heading, n, hunter, leader) {
   b.S = SPECS[kind]; b.enraged = false; b.rageT = 0; b.submerged = false; b.subDepth = 0;
   b.ai.sub = 0; b.ai.subT = rr(2, 5); b.ai.mineT = undefined;
   if (kind === 'sub' || kind === 'bigsub') { b.submerged = true; b.subDepth = b.S.depth; }
-  b.weakT = 0; b.ai.salPh = 0; b.ai.salT = rr(4, 6); b.ai.launchT = rr(5, 8); b.ai.openT = 0; b.ai.launches = 0; b.ai.warned = false; b.ai.vol = 0; b.ai.trailT = 0;
+  b.weakT = 0; b.ai.salPh = 0; b.ai.salI = 0; b.ai.salT = rr(4, 6); b.ai.launchT = rr(5, 8); b.ai.openT = 0; b.ai.launches = 0; b.ai.warned = false; b.ai.vol = 0; b.ai.trailT = 0;
   const R = CONFIG.rounds, k = n - 1, A = b.ai;
   const D = DIFF();
   b.maxHp = b.S.health * waveHpMul(n) * D.hp * lvMul(); b.hp = b.maxHp;          // 내 레벨이 높을수록 적이 세다
@@ -1455,6 +1455,13 @@ function bossKindAt(n) {
 }
 
 // 전함 주포: 떨어질 자리를 붉은 원으로 salvoWarn초 동안 알린 뒤 포탑 둘에서 3발씩 쏜다
+// 붉은 원 구역 공격: 원(중심 cx,cz 반지름 R) 안에 내 배가 있으면 포탄이 어디 떨어지든 반드시 dmg를 입는다
+function zoneHit(cx, cz, R, dmg, src) {
+  const P = player;
+  if (!P.alive || Math.hypot(P.x - cx, P.z - cz) > R) return false;
+  DSRC = src; damageBoat(P, dmg, cx, cz, false); DSRC = 'item';
+  return true;
+}
 function battleshipSalvo(b, d, dt) {
   const A = b.ai, S = b.S, P = player;
   if (A.empT > 0) { A.salPh = 0; return; }
@@ -1471,7 +1478,7 @@ function battleshipSalvo(b, d, dt) {
   }
   // 붉은 원: 포탄이 떨어질 때까지 맥박친다
   A.ringT -= dt;
-  const R = S.salvoSpread + S.salvoRadius * 0.6;
+  const R = S.salvoR;
   if (A.ringT <= 0) { A.ringT = 0.4; ringOn(A.salX, A.salZ, R * 0.92, R, 0.4, 0.85, 0.35, ZONE_RED); }
   if (A.salPh === 1) {
     A.salW -= dt;
@@ -1481,17 +1488,23 @@ function battleshipSalvo(b, d, dt) {
         const two = k % 2 === 1 && b.muzzle2;                  // 앞 포탑과 뒤 포탑이 번갈아
         b.muzzle = two ? b.muzzle2 : m0;
         b.muzzle.position.x = ((k >> 1) % 3 - 1) * (b.tpl.triple || 0);
-        const a = rnd() * TAU, r = Math.sqrt(rnd()) * S.salvoSpread;
-        fireCannon(b, A.salX + Math.cos(a) * r, A.salZ + Math.sin(a) * r, S.shellSpeed, S.shellGravity, S.salvoDamage * b.dmgMul, S.salvoSplash * b.dmgMul, S.salvoRadius, 1, 0.35, 1.5, null);
+        // 원 전체에 고르게 떨어진다 (해바라기 씨앗 배열)
+        const a = k * 2.4 + A.salX, r = Math.sqrt((k + 0.5) / n) * (R - 6);
+        fireCannon(b, A.salX + Math.cos(a) * r, A.salZ + Math.sin(a) * r, S.shellSpeed, S.shellGravity, 0, 0, 1, 1, 0.35, 1.5, null);   // 포탄 자체는 피해 0 (연출)
         b.muzzle.position.x = 0;
       }
       b.muzzle = m0;
       Cam.trauma = Math.min(1, Cam.trauma + 0.15);
+      A.salI = clamp(Math.hypot(A.salX - b.x, A.salZ - b.z) / S.shellSpeed, CONFIG.cannon.minFlight, 7);   // 포탄이 떨어지는 때 원 안에 있으면 피해
       A.salPh = 2; A.salW = d / S.shellSpeed + 0.4;           // 포탄이 날아가는 동안 원을 남긴다
     }
   } else {
     A.salW -= dt;
-    if (A.salW <= 0) { A.salPh = 0; A.salT = rr(S.salvoEvery[0], S.salvoEvery[1]); }
+    if (A.salI > 0) {
+      A.salI -= dt;
+      if (A.salI <= 0) { zoneHit(A.salX, A.salZ, R, S.salvoZone * b.dmgMul, 'salvo'); addTraumaAt(A.salX, A.salZ, 0.5); }
+    }
+    if (A.salW <= 0) { A.salPh = 0; A.salT = rr(S.salvoEvery[0], S.salvoEvery[1]); A.salI = 0; }
   }
 }
 

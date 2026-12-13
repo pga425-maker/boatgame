@@ -126,7 +126,7 @@ function airSpawn(kind, x, z, n) {
   a.lastX = player.x; a.lastZ = player.z; a.lost = false; a.flare = null; a.flareSet = null; a.errX = 0; a.errZ = 0; a.errT = 0; a.beepT = 0; a.downT = 0; a.trail = 0;
   a.root.visible = true; a.body.visible = true; a.home = null;    // home: 띄운 항공모함 (있으면)
   // 헬기 특수 공격: spT초 뒤 spNext(0 레이저 미사일, 1 폭격). lockT 조준 중, bombPh 0 없음·1 경고·2 낙하 중
-  a.spT = C.specEvery ? rr(5, C.specEvery[1]) : 0; a.spNext = rnd() < 0.5 ? 0 : 1; a.lockT = 0; a.bombPh = 0; a.bombW = 0; a.bombX = 0; a.bombZ = 0; a.ringT = 0;
+  a.spT = C.specEvery ? rr(5, C.specEvery[1]) : 0; a.spNext = (rnd() * 3) | 0; a.lockT = 0; a.empPh = 0; a.empW = 0; a.empX = 0; a.empZ = 0; a.bombPh = 0; a.bombW = 0; a.bombI = 0; a.bombX = 0; a.bombZ = 0; a.ringT = 0;
   if (a.laser) { a.laser.visible = false; a.dot.visible = false; }
   airs.push(a);
   return a;
@@ -161,7 +161,7 @@ function damageAir(a, amount, fromPlayer) {
   return false;
 }
 function airKill(a, fromPlayer) {
-  a.alive = false; a.st = 'down'; a.downT = 0; heliLaserOff(a); a.bombPh = 0;
+  a.alive = false; a.st = 'down'; a.downT = 0; heliLaserOff(a); a.bombPh = 0; a.empPh = 0;
   if (a.kind === 'drone') {
     airBoom(a.x, a.y, a.z, 0.5); a.on = false; a.root.visible = false;
   } else {
@@ -398,30 +398,42 @@ function airFall(a, dt, t) {
   }
 }
 
-/* ---------- 헬기 전용 공격: 레이저 조준 미사일과 폭격 ---------- */
+/* ---------- 헬기 전용 공격: EMP, 폭격, 유도 미사일 (순서대로 돌아가며) ---------- */
 let heliToastT = -99;
 function heliSpecial(a, C, d, see, dt) {
   const P = player;
-  // 폭격: 붉은 원으로 알린 뒤 폭탄을 원 안에 떨어뜨린다 (나를 놓쳐도 찍어 둔 자리로 떨어진다)
+  // 폭격: 붉은 원으로 알린 뒤 폭탄이 원 전체에 떨어진다. 떨어지는 때 원 안에 있으면 무조건 피해 (나를 놓쳐도 찍어 둔 자리에 떨어진다)
   if (a.bombPh > 0) {
-    const R = C.bombSpread + C.bombRadius * 0.6;
+    const R = C.bombR;
     a.ringT -= dt;
     if (a.ringT <= 0) { a.ringT = 0.4; ringOn(a.bombX, a.bombZ, R * 0.92, R, 0.4, 0.85, 0.35, ZONE_RED); }
     a.bombW -= dt;
     if (a.bombPh === 1 && a.bombW <= 0) {
-      const T = C.bombFlight, g = 22;
-      for (let k = 0; k < C.bombN; k++) {
-        const q = rnd() * TAU, r = Math.sqrt(rnd()) * C.bombSpread, tx = a.bombX + Math.cos(q) * r, tz = a.bombZ + Math.sin(q) * r;
+      const T = C.bombFlight, g = 22, n = C.bombN;
+      for (let k = 0; k < n; k++) {
+        const q = k * 2.4 + a.bombX, r = Math.sqrt((k + 0.5) / n) * (R - 6), tx = a.bombX + Math.cos(q) * r, tz = a.bombZ + Math.sin(q) * r;    // 원 전체에 고르게
         const T2 = T * rr(0.92, 1.08), ox = a.x + rr(-1.5, 1.5), oy = a.y - 1.2, oz = a.z + rr(-1.5, 1.5);
-        shellSpawn(ox, oy, oz, (tx - ox) / T2, (0.4 - oy + 0.5 * g * T2 * T2) / T2, (tz - oz) / T2, g, 1, C.bombDmg * a.dmgMul, C.bombSplash * a.dmgMul, C.bombRadius, 1.6);
+        shellSpawn(ox, oy, oz, (tx - ox) / T2, (0.4 - oy + 0.5 * g * T2 * T2) / T2, (tz - oz) / T2, g, 1, 0, 0, 1, 1.6);     // 폭탄 자체는 피해 0 (연출)
       }
       fireSys.spawn(a.x, a.y - 1.2, a.z, 0, 0, 0, 0.1, 2, 4, 11, 7, 3, 1, 0, 0, 0, 0, 0.5, -100);
       Sound.playAt('missile', a.x, a.z, 0.6, 1.1);
-      a.bombPh = 2; a.bombW = T * 1.1 + 0.3;
-    } else if (a.bombPh === 2 && a.bombW <= 0) a.bombPh = 0;
+      a.bombPh = 2; a.bombI = T; a.bombW = T * 1.1 + 0.3;
+    } else if (a.bombPh === 2) {
+      if (a.bombI > 0) { a.bombI -= dt; if (a.bombI <= 0) { zoneHit(a.bombX, a.bombZ, R, C.bombZone * a.dmgMul, 'bomb'); addTraumaAt(a.bombX, a.bombZ, 0.4); } }
+      if (a.bombW <= 0) a.bombPh = 0;
+    }
     return;
   }
-  // 레이저 조준: 보이는 동안 lock초를 채우면 유도 미사일을 쏜다. 가리면 끊긴다
+  // EMP: 붉은 원이 떠 있다가 터진다. 터지는 때 원 안에 있으면 엔진 정지
+  if (a.empPh > 0) {
+    const R = C.empR;
+    a.ringT -= dt;
+    if (a.ringT <= 0) { a.ringT = 0.4; ringOn(a.empX, a.empZ, R * 0.92, R, 0.4, 0.85, 0.35, ZONE_RED); }
+    a.empW -= dt;
+    if (a.empW <= 0) { a.empPh = 0; empBurst(a.empX, a.empZ, R, C.empStun); }
+    return;
+  }
+  // 레이저 조준: 보이는 동안 lock초를 채우면 EMP 원을 띄운다. 가리면 끊긴다
   if (a.lockT > 0) {
     if (!see || d > C.lockRange[1] * 1.2) { heliLaserOff(a); a.spT = rr(3, 5); return; }
     a.lockT -= dt;
@@ -434,12 +446,10 @@ function heliSpecial(a, C, d, see, dt) {
     if (a.beepT <= 0) { a.beepT = 0.08 + a.lockT / C.lock * 0.3; Sound.play('tick', 0.6, 2.2, 0); }
     if (a.lockT <= 0) {
       heliLaserOff(a);
-      const side = rnd() < 0.5 ? 1 : -1, px = a.x + ch * side * 2.2, pz = a.z - sh * side * 2.2;
-      const m = spawnMissile(1, px, a.y - 0.6, pz, a.vx + lx / ll * 30, ly / ll * 30 - 4, a.vz + lz / ll * 30, P, true,
-        C.hfDmg * a.dmgMul, C.hfDmg * 0.6 * a.dmgMul, C.hfRadius, 0.9, C.hfTurn, C.hfSpeed, 3.2, a.x, a.z);
-      if (m) m.age = 0.32;                                        // 솟구치지 않고 바로 유도
-      Sound.playAt('missile', a.x, a.z, 0.8, 1.2);
+      const T = C.empWarn;
+      a.empPh = 1; a.empW = T; a.ringT = 0; a.empX = P.x + P.vx * T * C.empLead; a.empZ = P.z + P.vz * T * C.empLead;
       a.spT = rr(C.specEvery[0], C.specEvery[1]);
+      Sound.playAt('horn', a.x, a.z, 0.35, 1.3);
     }
     return;
   }
@@ -448,13 +458,24 @@ function heliSpecial(a, C, d, see, dt) {
   if (a.spT > 0 || !see) return;
   if (a.spNext === 0 && d > C.lockRange[0] && d < C.lockRange[1]) {
     a.spNext = 1; a.lockT = C.lock; a.beepT = 0;
-    if (simTime - heliToastT > 10) { heliToastT = simTime; Hud.toast('적 헬기 레이저 조준 · 섬이나 연막 뒤로, 미사일은 플레어로'); }
+    if (simTime - heliToastT > 10) { heliToastT = simTime; Hud.toast('적 헬기 EMP 조준 · 섬이나 연막 뒤로 숨거나 붉은 원에서 벗어나세요'); }
   } else if (a.spNext === 1 && d > C.bombRange[0] && d < C.bombRange[1]) {
     const T = C.bombWarn + C.bombFlight;
-    a.spNext = 0; a.bombPh = 1; a.bombW = C.bombWarn; a.ringT = 0;
+    a.spNext = 2; a.bombPh = 1; a.bombW = C.bombWarn; a.ringT = 0;
     a.bombX = P.x + P.vx * T * C.bombLead; a.bombZ = P.z + P.vz * T * C.bombLead;
     if (simTime - heliToastT > 10) { heliToastT = simTime; Hud.toast('적 헬기 폭격 · 붉은 원에서 벗어나세요'); }
     Sound.playAt('horn', a.x, a.z, 0.35, 0.9);
+    a.spT = rr(C.specEvery[0], C.specEvery[1]);
+  } else if (a.spNext === 2 && d > C.hfRange[0] && d < C.hfRange[1]) {
+    // 유도 미사일: 조준 없이 바로 1발
+    const sh = Math.sin(a.heading), ch = Math.cos(a.heading), side = rnd() < 0.5 ? 1 : -1, px = a.x + ch * side * 2.2, pz = a.z - sh * side * 2.2;
+    const lx = P.x - px, ly = P.y + 1.2 - (a.y - 0.6), lz = P.z - pz, ll = Math.sqrt(lx * lx + ly * ly + lz * lz) || 1;
+    const m = spawnMissile(1, px, a.y - 0.6, pz, a.vx + lx / ll * 30, ly / ll * 30 - 4, a.vz + lz / ll * 30, P, true,
+      C.hfDmg * a.dmgMul, C.hfDmg * 0.6 * a.dmgMul, C.hfRadius, 0.9, C.hfTurn, C.hfSpeed, 3.2, a.x, a.z);
+    if (m) m.age = 0.32;                                          // 솟구치지 않고 바로 유도
+    a.spNext = 0;
+    if (simTime - heliToastT > 10) { heliToastT = simTime; Hud.toast('적 헬기 미사일 · 플레어로 떼어내세요'); }
+    Sound.playAt('missile', a.x, a.z, 0.8, 1.2);
     a.spT = rr(C.specEvery[0], C.specEvery[1]);
   } else a.spT = 0.5;                                              // 거리가 안 맞으면 잠시 뒤 다시 본다
 }

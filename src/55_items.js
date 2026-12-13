@@ -13,6 +13,7 @@ const rings = [];                // 바다 위 표시 고리 (포격 구역, 핵
 const IP_MAX = 96, MINE_MAX = 40, RING_MAX = 8, CRATE_MAX = 8;
 const bombers = [];              // 지원 온 B-2 폭격기
 let nukeGlow = 0;                // 핵폭탄 자리 초록 바다 세기
+let empTagEl = null, empTagTxt = '';
 let shieldMesh = null, flashEl = null, flashA = 0, flashR = 1, flashG = 1, flashB = 1;
 let fullMsgT = 0, nukeCount = -1;
 const IV = new THREE.Vector3();
@@ -100,7 +101,7 @@ function initItems() {
   // 방어막 거품
   shieldMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 0.9, 1.4), transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }));
   shieldMesh.scale.set(5.5, 3.6, 9.5); shieldMesh.visible = false; scene.add(shieldMesh);
-  flashEl = $('flash');
+  flashEl = $('flash'); empTagEl = $('emp-tag');
 }
 
 function itemsClear() {
@@ -111,7 +112,7 @@ function itemsClear() {
   for (let i = 0; i < MINE_MAX; i++) { mineList[i].on = false; mineList[i].mesh.visible = false; }
   for (let i = 0; i < RING_MAX; i++) { rings[i].on = false; rings[i].mesh.visible = false; }
   shieldMesh.visible = false; flashA = 0; nukeCount = -1;
-  Game.items.length = 0; Game.shieldT = 0;
+  Game.items.length = 0; Game.shieldT = 0; Game.empT = 0; if (empTagEl) { empTagEl.classList.remove('on'); empTagTxt = ''; }
 }
 
 function spawnCrate(x, z) {
@@ -256,6 +257,10 @@ function carpetHit(x, z, t, frac, bossFrac, sc) {
 function useItem(slot) {
   slot = slot || 0;
   if (slot >= Game.items.length || !player.alive) { Sound.play('dry', 0.5, 1, 0); return; }
+  const pk = Game.items[slot];
+  if (Game.empT > 0 && (pk === 'barrage' || pk === 'nuke')) {          // EMP 중에는 B-2를 부르는 아이템을 못 쓴다 (아이템은 그대로 남는다)
+    Sound.play('dry', 0.5, 1, 0); Hud.toast('EMP · 통신 두절, B-2를 부를 수 없습니다'); return;
+  }
   const key = Game.items.splice(slot, 1)[0], I = CONFIG.items, P = player;
   Hud.toast(ITEM_NAMES[key] + ' 사용');
   if (key === 'nuke') achStat('nuke', 1);
@@ -336,6 +341,19 @@ function useItem(slot) {
   }
 }
 
+// 적 헬기 EMP가 (x,z) 반지름 R에서 터진다: 안에 있으면 stun초 동안 엔진 정지 (무적 보호권 중에는 안 걸린다)
+function empBurst(x, z, R, stun) {
+  const P = player, y = waveHeight(x, z, simTime) + 2;
+  ringOn(x, z, 4, R * 1.2, 0.7, 1.0, 0.0, RING_CYAN);
+  fireSys.spawn(x, y, z, 0, 0, 0, 0.3, 4, R * 0.55, 2, 6, 11, 0.85, 0, 0, 0, 0, 0.5, -100);
+  for (let i = 0; i < 18; i++) { const q = rnd() * TAU, sp = rr(R * 0.8, R * 2); fireSys.spawn(x, y, z, Math.cos(q) * sp, rr(2, 9), Math.sin(q) * sp, rr(0.25, 0.5), 0.8, 0.2, 1.2, 3.5, 7, 1, 8, 1, 0, 0, 0.4, -100); }
+  Sound.playAt('emp', x, z, 0.9, 1.1);
+  if (!P.alive || Game.shieldT > 0 || Math.hypot(P.x - x, P.z - z) > R) return false;
+  Game.empT = Math.max(Game.empT, stun);
+  flash(0.5, 0.3, 0.8, 1.0); Cam.trauma = Math.min(1, Cam.trauma + 0.3);
+  Hud.toast('EMP 피격 · 엔진 정지 ' + stun + '초');
+  return true;
+}
 function flash(a, r, g, b) { flashA = Math.max(flashA, a); flashR = r; flashG = g; flashB = b; }
 
 function clusterBurst(p, t) {
@@ -406,6 +424,15 @@ function nukeDetonate(x, z, t, sx, sz) {
 
 function itemsUpdate(dt, t) {
   const I = CONFIG.items, P = player;
+  // 내가 EMP에 맞은 동안: 파란 전기가 배 둘레에서 튀고 남은 시간이 보인다
+  if (Game.empT > 0) {
+    Game.empT -= dt; if (!P.alive) Game.empT = 0;
+    if (Game.empT > 0 && rnd() < dt * 16) fireSys.spawn(P.x + rr(-2, 2), P.y + P.M.topY * rr(0.3, 1), P.z + rr(-3, 3), rr(-4, 4), rr(1, 5), rr(-4, 4), rr(0.15, 0.3), 0.6, 1.4, 1.2, 3.5, 7, 1, 0, 1, 0, 0, 0.4, -100);
+  }
+  if (empTagEl) {
+    const txt = Game.empT > 0 ? 'EMP · 엔진 정지 ' + Math.ceil(Game.empT) + '초 · B-2 호출 불가' : '';
+    if (txt !== empTagTxt) { empTagTxt = txt; empTagEl.textContent = txt; empTagEl.classList.toggle('on', txt !== ''); }
+  }
   // 보급 상자: 파도 위에 떠서 천천히 돌고, 가까이 가면 줍는다
   if (fullMsgT > 0) fullMsgT -= dt;
   for (let i = 0; i < CRATE_MAX; i++) {

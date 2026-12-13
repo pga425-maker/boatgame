@@ -31,6 +31,11 @@ const hasNew = await page.evaluate(() => !!__dbg.CONFIG.air.heli.specEvery);
 if (hasNew) {
   await page.evaluate(() => { const a = __solo('heli', 150, 40); a.y = 34; a.spT = 0; a.spNext = 0; window.__a = a; __run(600, () => a.lockT > 0); __run(50); __cam(26, 10, 90, 12); });
   await snap('heli_laser');
+  // 1-b) EMP: 레이저가 끝나면 붉은 원 → 터지면 엔진 정지 표시
+  await page.evaluate(() => { const a = window.__a; __run(600, () => a.empPh === 1); __run(40); __cam(70, 55, 10, 0); });
+  await snap('heli_emp_warn');
+  await page.evaluate(() => { const a = window.__a; __run(600, () => a.empPh === 0); __run(8); __cam(26, 12, 60, 2); });
+  await snap('heli_emp_hit');
   // 2) 폭격: 경고 원 → 떨어지는 폭탄 → 터짐
   await page.evaluate(() => { const a = __solo('heli', 170, -50); a.spT = 0; a.spNext = 1; window.__a = a; __run(600, () => a.bombPh === 1); __run(70); __cam(70, 55, 10, 0); });
   await snap('heli_bomb_warn');
