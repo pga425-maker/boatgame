@@ -10,7 +10,7 @@ let MIS_AUTO = false;                                     // 강화 카드가 �
 let DSRC = 'item';                                         // 테스트 기록용: 지금 들어가는 피해의 출처
 
 /* ---------- 포탄: 포물선으로 날아가 물이나 보트에 맞으면 터진다 ---------- */
-const SHELL_MAX = 24;
+const SHELL_MAX = 36;
 const shells = [];
 let shellMatP = null, shellMatE = null;
 
@@ -356,7 +356,7 @@ function spawnMissile(owner, x, y, z, vx, vy, vz, target, willHit, dmg, splash, 
   m.speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
   m.dmg = dmg; m.splash = splash; m.radius = radius; m.scale = scale; m.turn = turn; m.vmax = vmax; m.fuse = fuse; m.sx = sx; m.sz = sz;
   m.mesh.position.set(x, y, z); m.mesh.geometry = owner === 0 ? MGEO.p : MGEO.e; m.mesh.userData.glow.material = MGEO.glow;
-  m.mesh.visible = true; m.mesh.userData.glow.visible = owner !== 0; m.beepT = 0;
+  m.mesh.visible = true; m.mesh.userData.glow.visible = owner !== 0; m.beepT = 0; m.dodged = false;
   if (SPAWN_COLD) return m;                                   // 냉발사: 불꽃 없이
   fireSys.spawn(x, y - 0.8, z, 0, -4, 0, 0.12, 2.2 * scale * 0.6, 3.6 * scale * 0.6, 9, 6, 2.5, 1, 0, 0, 0, 0, 0.5, -100);
   for (let i = 0; i < 6; i++) {

@@ -8,11 +8,14 @@
  * ========================================================================== */
 const airs = [], airPool = { heli: [], drone: [] }, rockets = [];
 const ROCKET_MAX = 24, NO_FLARES = [];
-let AIR_TPL = null, airGlowMat = null;
+let AIR_TPL = null, airGlowMat = null, laserGeo = null, laserMat = null;
 
 function initAir() {
   AIR_TPL = { heli: buildHeliModel(), drone: buildDroneModel() };
   airGlowMat = new THREE.SpriteMaterial({ map: (navLamp(0, 0, 0, 0xffffff), navTex), color: 0xff4a30, depthWrite: false, transparent: true, fog: false, toneMapped: false });
+  // 헬기 조준 레이저: 길이 1짜리 가는 막대를 표적까지 늘려 쓴다 (빛나 보이게 더하기 합성)
+  laserGeo = new THREE.BoxGeometry(1, 1, 1); laserGeo.translate(0, 0, 0.5);
+  laserMat = new THREE.MeshBasicMaterial({ color: 0xff2a14, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false });
   const rg = new THREE.CylinderGeometry(0.08, 0.08, 1.1, 6); rg.rotateX(Math.PI / 2);
   const rmat = new THREE.MeshStandardMaterial({ color: 0x55595c, roughness: 0.6, metalness: 0.4 });
   for (let i = 0; i < ROCKET_MAX; i++) { const m = new THREE.Mesh(rg, rmat); m.visible = false; scene.add(m); rockets.push({ on: false, m: m, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, dmg: 0, trail: 0 }); }
@@ -105,6 +108,10 @@ function airMake(kind) {
     a.tail = new THREE.Mesh(T.tail, boatMat); a.tail.position.copy(T.tailPos); root.add(a.tail);
   }
   a.glow = new THREE.Sprite(airGlowMat); a.glow.renderOrder = 20; root.add(a.glow);
+  if (kind === 'heli') {
+    a.laser = new THREE.Mesh(laserGeo, laserMat); a.laser.visible = false; a.laser.renderOrder = 21; a.laser.frustumCulled = false; scene.add(a.laser);
+    a.dot = new THREE.Sprite(airGlowMat); a.dot.visible = false; a.dot.renderOrder = 21; scene.add(a.dot);
+  }
   root.rotation.order = 'YXZ'; root.visible = false; scene.add(root);
   return a;
 }
@@ -118,6 +125,9 @@ function airSpawn(kind, x, z, n) {
   a.orbitR = C.orbit ? rr(C.orbit[0], C.orbit[1]) : 0; a.orbitDir = rnd() < 0.5 ? 1 : -1; a.orbitT = rr(8, 14);
   a.lastX = player.x; a.lastZ = player.z; a.lost = false; a.flare = null; a.flareSet = null; a.errX = 0; a.errZ = 0; a.errT = 0; a.beepT = 0; a.downT = 0; a.trail = 0;
   a.root.visible = true; a.body.visible = true; a.home = null;    // home: 띄운 항공모함 (있으면)
+  // 헬기 특수 공격: spT초 뒤 spNext(0 레이저 미사일, 1 폭격). lockT 조준 중, bombPh 0 없음·1 경고·2 낙하 중
+  a.spT = C.specEvery ? rr(5, C.specEvery[1]) : 0; a.spNext = rnd() < 0.5 ? 0 : 1; a.lockT = 0; a.bombPh = 0; a.bombW = 0; a.bombX = 0; a.bombZ = 0; a.ringT = 0;
+  if (a.laser) { a.laser.visible = false; a.dot.visible = false; }
   airs.push(a);
   return a;
 }
@@ -133,8 +143,9 @@ function airSwarm(n, cx, cz, count) {
   for (let i = 0; i < count; i++) { const a = a0 + i * 2.4, r = 10 + 7 * Math.sqrt(i); airSpawn('drone', cx + Math.cos(a) * r, cz + Math.sin(a) * r, n); }
 }
 function airAliveN() { let n = 0; for (let i = 0; i < airs.length; i++) if (airs[i].alive) n++; return n; }
+function heliLaserOff(a) { if (a.laser) { a.laser.visible = false; a.dot.visible = false; } a.lockT = 0; }
 function airClear() {
-  for (let i = 0; i < airs.length; i++) { const a = airs[i]; a.alive = false; a.on = false; a.root.visible = false; airPool[a.kind].push(a); }
+  for (let i = 0; i < airs.length; i++) { const a = airs[i]; a.alive = false; a.on = false; a.root.visible = false; heliLaserOff(a); airPool[a.kind].push(a); }
   airs.length = 0;
   for (const r of rockets) { r.on = false; r.m.visible = false; }
 }
@@ -150,7 +161,7 @@ function damageAir(a, amount, fromPlayer) {
   return false;
 }
 function airKill(a, fromPlayer) {
-  a.alive = false; a.st = 'down'; a.downT = 0;
+  a.alive = false; a.st = 'down'; a.downT = 0; heliLaserOff(a); a.bombPh = 0;
   if (a.kind === 'drone') {
     airBoom(a.x, a.y, a.z, 0.5); a.on = false; a.root.visible = false;
   } else {
@@ -263,6 +274,8 @@ function heliAI(a, dt, t) {
   const dh = wrapAngle(want - a.heading); a.heading += clamp(dh, -2 * dt, 2 * dt);
   const vf = a.vx * Math.sin(a.heading) + a.vz * Math.cos(a.heading), vs = a.vx * Math.cos(a.heading) - a.vz * Math.sin(a.heading);
   a.pitch = damp(a.pitch, clamp(vf / C.speed * 0.28, -0.2, 0.3), 3, dt); a.roll = damp(a.roll, clamp(-vs / C.speed * 0.35, -0.35, 0.35), 3, dt);
+  heliDodge(a, C);
+  heliSpecial(a, C, d, see && P.alive && Upg.ghostT <= 0, dt);
   if (!see || !P.alive || Upg.ghostT > 0) { a.burst = 0; return; }
   // 기총: 짧게 끊어 쏜다
   const sh = Math.sin(a.heading), ch = Math.cos(a.heading), gx = a.x + sh * 3.7, gy = a.y - 0.9, gz = a.z + ch * 3.7, AK = CONFIG.ai.accK;
@@ -290,8 +303,8 @@ function heliAI(a, dt, t) {
     if (a.rocketDT <= 0) {
       a.rocketDT = 0.13; a.rocketN--;
       const side = a.rocketN % 2 ? 1 : -1, px = a.x + ch * side * 1.9 + sh * 1, py = a.y - 0.4, pz = a.z - sh * side * 1.9 + ch * 1;
-      const tg = d / C.rocketSpeed, tx2 = P.x + P.vx * tg + a.errX * 1.5 + rr(-7, 7), tz2 = P.z + P.vz * tg + a.errZ * 1.5 + rr(-7, 7);
-      rocketFire(px, py, pz, tx2, P.y + 0.5, tz2, C.rocketSpeed, C.rocketDmg * a.dmgMul);
+      const tg = d / C.rocketSpeed, tx2 = P.x + P.vx * tg + a.errX * 1.5 + rr(-14, 14), tz2 = P.z + P.vz * tg + a.errZ * 1.5 + rr(-14, 14);
+      rocketFire(px, py, pz, tx2, P.y + 0.5 + 1.5 * tg * tg, tz2, C.rocketSpeed, C.rocketDmg * a.dmgMul);   // 날아가며 처지는 만큼(중력 3) 위를 겨눈다
     }
   }
 }
@@ -382,6 +395,85 @@ function airFall(a, dt, t) {
   if (a.y < h + 0.5) {
     fxExplosion(a.x, h, a.z, 0.8); fxWaterColumn(a.x, a.z, 0.8, t); Sound.playAt('splashBig', a.x, a.z, 1.0, 0.85);
     a.on = false; a.root.visible = false;
+  }
+}
+
+/* ---------- 헬기 전용 공격: 레이저 조준 미사일과 폭격 ---------- */
+let heliToastT = -99;
+function heliSpecial(a, C, d, see, dt) {
+  const P = player;
+  // 폭격: 붉은 원으로 알린 뒤 폭탄을 원 안에 떨어뜨린다 (나를 놓쳐도 찍어 둔 자리로 떨어진다)
+  if (a.bombPh > 0) {
+    const R = C.bombSpread + C.bombRadius * 0.6;
+    a.ringT -= dt;
+    if (a.ringT <= 0) { a.ringT = 0.4; ringOn(a.bombX, a.bombZ, R * 0.92, R, 0.4, 0.85, 0.35, ZONE_RED); }
+    a.bombW -= dt;
+    if (a.bombPh === 1 && a.bombW <= 0) {
+      const T = C.bombFlight, g = 22;
+      for (let k = 0; k < C.bombN; k++) {
+        const q = rnd() * TAU, r = Math.sqrt(rnd()) * C.bombSpread, tx = a.bombX + Math.cos(q) * r, tz = a.bombZ + Math.sin(q) * r;
+        const T2 = T * rr(0.92, 1.08), ox = a.x + rr(-1.5, 1.5), oy = a.y - 1.2, oz = a.z + rr(-1.5, 1.5);
+        shellSpawn(ox, oy, oz, (tx - ox) / T2, (0.4 - oy + 0.5 * g * T2 * T2) / T2, (tz - oz) / T2, g, 1, C.bombDmg * a.dmgMul, C.bombSplash * a.dmgMul, C.bombRadius, 1.6);
+      }
+      fireSys.spawn(a.x, a.y - 1.2, a.z, 0, 0, 0, 0.1, 2, 4, 11, 7, 3, 1, 0, 0, 0, 0, 0.5, -100);
+      Sound.playAt('missile', a.x, a.z, 0.6, 1.1);
+      a.bombPh = 2; a.bombW = T * 1.1 + 0.3;
+    } else if (a.bombPh === 2 && a.bombW <= 0) a.bombPh = 0;
+    return;
+  }
+  // 레이저 조준: 보이는 동안 lock초를 채우면 유도 미사일을 쏜다. 가리면 끊긴다
+  if (a.lockT > 0) {
+    if (!see || d > C.lockRange[1] * 1.2) { heliLaserOff(a); a.spT = rr(3, 5); return; }
+    a.lockT -= dt;
+    const sh = Math.sin(a.heading), ch = Math.cos(a.heading), ox = a.x + sh * 3.9, oy = a.y - 1.1, oz = a.z + ch * 3.9;
+    const tx = P.x, ty = P.y + 1.6, tz = P.z, lx = tx - ox, ly = ty - oy, lz = tz - oz, ll = Math.sqrt(lx * lx + ly * ly + lz * lz) || 1;
+    const cd = Math.hypot(tx - camera.position.x, ty - camera.position.y, tz - camera.position.z), w = Math.max(0.22, cd * 0.0036) * (0.8 + 0.2 * Math.sin(a.t * 40));
+    a.laser.position.set(ox, oy, oz); a.laser.lookAt(tx, ty, tz); a.laser.scale.set(w, w, ll); a.laser.visible = true;
+    const ds = Math.max(3.5, cd * 0.07) * (0.7 + 0.3 * Math.sin(a.t * 25)); a.dot.position.set(tx, ty, tz); a.dot.scale.set(ds, ds, 1); a.dot.visible = true;
+    a.beepT -= dt;
+    if (a.beepT <= 0) { a.beepT = 0.08 + a.lockT / C.lock * 0.3; Sound.play('tick', 0.6, 2.2, 0); }
+    if (a.lockT <= 0) {
+      heliLaserOff(a);
+      const side = rnd() < 0.5 ? 1 : -1, px = a.x + ch * side * 2.2, pz = a.z - sh * side * 2.2;
+      const m = spawnMissile(1, px, a.y - 0.6, pz, a.vx + lx / ll * 30, ly / ll * 30 - 4, a.vz + lz / ll * 30, P, true,
+        C.hfDmg * a.dmgMul, C.hfDmg * 0.6 * a.dmgMul, C.hfRadius, 0.9, C.hfTurn, C.hfSpeed, 3.2, a.x, a.z);
+      if (m) m.age = 0.32;                                        // 솟구치지 않고 바로 유도
+      Sound.playAt('missile', a.x, a.z, 0.8, 1.2);
+      a.spT = rr(C.specEvery[0], C.specEvery[1]);
+    }
+    return;
+  }
+  if (!C.specEvery) return;
+  a.spT -= dt;
+  if (a.spT > 0 || !see) return;
+  if (a.spNext === 0 && d > C.lockRange[0] && d < C.lockRange[1]) {
+    a.spNext = 1; a.lockT = C.lock; a.beepT = 0;
+    if (simTime - heliToastT > 10) { heliToastT = simTime; Hud.toast('적 헬기 레이저 조준 · 섬이나 연막 뒤로, 미사일은 플레어로'); }
+  } else if (a.spNext === 1 && d > C.bombRange[0] && d < C.bombRange[1]) {
+    const T = C.bombWarn + C.bombFlight;
+    a.spNext = 0; a.bombPh = 1; a.bombW = C.bombWarn; a.ringT = 0;
+    a.bombX = P.x + P.vx * T * C.bombLead; a.bombZ = P.z + P.vz * T * C.bombLead;
+    if (simTime - heliToastT > 10) { heliToastT = simTime; Hud.toast('적 헬기 폭격 · 붉은 원에서 벗어나세요'); }
+    Sound.playAt('horn', a.x, a.z, 0.35, 0.9);
+    a.spT = rr(C.specEvery[0], C.specEvery[1]);
+  } else a.spT = 0.5;                                              // 거리가 안 맞으면 잠시 뒤 다시 본다
+}
+// 회피: 나를 쫓는 내 미사일이 가까이 오면 한 번 dodgeP 확률로 옆으로 빠지며 섬광탄을 뿌린다 (미사일은 빗나간다)
+function heliDodge(a, C) {
+  for (let i = 0; i < MIS_MAX; i++) {
+    const m = missiles[i];
+    if (!m.on || m.owner !== 0 || m.lost || m.target !== a || m.dodged) continue;
+    const dx = a.x - m.x, dy = a.y - m.y, dz = a.z - m.z;
+    if (dx * dx + dy * dy + dz * dz > C.dodgeR * C.dodgeR) continue;
+    m.dodged = true;
+    if (rnd() >= C.dodgeP) continue;
+    const sp = m.speed || 1, ux = m.vx / sp, uz = m.vz / sp, hl = Math.hypot(ux, uz) || 1, s = rnd() < 0.5 ? 1 : -1;
+    const px = -uz / hl * s, pz = ux / hl * s;
+    a.vx += px * 34; a.vz += pz * 34;
+    m.lost = true; m.target = null; m.tx = a.x + ux * 90 - px * 25; m.ty = a.y - 25; m.tz = a.z + uz * 90 - pz * 25;
+    for (let k = 0; k < 10; k++) fireSys.spawn(a.x, a.y - 0.5, a.z, -px * rr(6, 16) + rr(-5, 5), rr(-8, 3), -pz * rr(6, 16) + rr(-5, 5), rr(1.2, 1.9), 2.6, 1.0, 16, 12, 7, 1, 6, 0.6, 0, 0.05, 0.5, -100);
+    for (let k = 0; k < 8; k++) { const g = rr(0.42, 0.58); smokeSys.spawn(a.x - px * k * 1.5, a.y - 0.5 - k * 0.6, a.z - pz * k * 1.5, rr(-1, 1), rr(-1, 1), rr(-1, 1), rr(1.5, 2.5), 1.2, 3.5, g, g, g, 0.5, -0.3, 1.3, rr(-1, 1), 0, 0.9, -100); }
+    Sound.playAt('flare', a.x, a.z, 0.5, 1.2);
   }
 }
 
