@@ -423,6 +423,7 @@ function bindEvents() {
   });
   initSkillsUi();
   initSaveUi();
+  initAdmin();
   initMetaUi();
   $('pz').addEventListener('click', function (e) { e.stopPropagation(); });
   $('resume-btn').addEventListener('click', function (e) { e.stopPropagation(); onPauseClick(); });
@@ -884,7 +885,7 @@ function updateCamera(dt) {
 /* ---------- 게임 진행 ---------- */
 // cont: 저장에서 이어 갈 때 (판 수를 세지 않고, 첫 웨이브는 불러오는 쪽이 시작한다)
 function beginGame(cont) {
-  if (!cont) { Rec.runs++; recSave(); }
+  if (!cont && !Admin.on) { Rec.runs++; recSave(); }
   SaveSt.counted = 0; $('code-box').classList.add('off');
   specialClear(); clearEnemies(); shellsClear(); missilesClear(); flaresClear(); hazardsClear(); lockReset(); itemsClear(); smokeClear(); islesClear();
   if (!cont) islesBuild((Math.random() * 4294967295) >>> 0);       // 판마다 새 섬·암초 (이어하기는 저장된 바다를 다시 만든다)
@@ -992,6 +993,7 @@ function update(dt) {
   hazardsUpdate(dt, t);
   itemsUpdate(dt, t);
   upgUpdate(dt);
+  adminUpdate();
 
   // 7) 수면의 거품과 물보라
   foamBegin(camera.position.x + Cam.fwdX * foamHalf * 0.35, camera.position.z + Cam.fwdZ * foamHalf * 0.35);

@@ -120,7 +120,7 @@ function airSpawn(kind, x, z, n) {
   const C = CONFIG.air[kind], a = airPool[kind].pop() || airMake(kind), D = DIFF();
   a.alive = true; a.on = true; a.x = x; a.z = z; a.y = rr(C.alt[0], C.alt[1]); a.alt = a.y;
   a.vx = 0; a.vy = 0; a.vz = 0; a.heading = Math.atan2(player.x - x, player.z - z); a.pitch = 0; a.roll = 0; a.spin = 0;
-  a.maxHp = C.hp * (1 + 0.1 * (n - 1)) * D.hp * lvMul(); a.hp = a.maxHp; a.dmgMul = waveDmgMul(n) * D.dmg * lvMul();
+  a.maxHp = C.hp * (1 + 0.1 * (n - 1)) * D.hp * lvMul(); a.hp = a.maxHp; a.dmgMul = waveDmgMul(n) * D.dmg * lvMul(); adminScale(a);
   a.st = 'in'; a.t = rnd() * 10; a.ph = rnd() * TAU; a.fireT = rr(1, 2); a.burst = 0; a.rocketT = rr(C.rocketEvery ? C.rocketEvery[0] : 5, 12); a.rocketN = 0; a.rocketDT = 0;
   a.orbitR = C.orbit ? rr(C.orbit[0], C.orbit[1]) : 0; a.orbitDir = rnd() < 0.5 ? 1 : -1; a.orbitT = rr(8, 14);
   a.lastX = player.x; a.lastZ = player.z; a.lost = false; a.flare = null; a.flareSet = null; a.errX = 0; a.errZ = 0; a.errT = 0; a.beepT = 0; a.downT = 0; a.trail = 0;

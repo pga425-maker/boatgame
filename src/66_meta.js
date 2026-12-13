@@ -85,11 +85,12 @@ function metaInit() {
   if (Rec.paint == null) Rec.paint = 0;
   if (!Rec.skin) Rec.skin = 'base';
 }
-function achStat(k, n) { metaInit(); Rec.st[k] = (Rec.st[k] || 0) + n; achCheck(); }
-function achSet(k, v) { metaInit(); if (v > (Rec.st[k] || 0)) Rec.st[k] = v; achCheck(); }
-function paintGain(n) { metaInit(); Rec.paint += n; Game.paintRun = (Game.paintRun || 0) + n; }
+function achStat(k, n) { if (Admin.on) return; metaInit(); Rec.st[k] = (Rec.st[k] || 0) + n; achCheck(); }
+function achSet(k, v) { if (Admin.on) return; metaInit(); if (v > (Rec.st[k] || 0)) Rec.st[k] = v; achCheck(); }
+function paintGain(n) { if (Admin.on) return; metaInit(); Rec.paint += n; Game.paintRun = (Game.paintRun || 0) + n; }
 // 새로 깬 업적이 있는지
 function achCheck() {
+  if (Admin.on) return;
   metaInit();
   let any = false;
   for (const A of ACH) {

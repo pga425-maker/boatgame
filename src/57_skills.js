@@ -175,7 +175,7 @@ function initSkillsUi() {
     e.stopPropagation();
     if (e.target.closest('.up-go')) { shipTry(); skillRender(); }
   });
-  for (const id of ['sk-trees', 'sk-info', 'pz-tabs', 'pane-shop', 'pane-up', 'pane-skin', 'pane-ach']) $(id).addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
+  for (const id of ['sk-trees', 'sk-info', 'pz-tabs', 'pane-shop', 'pane-up', 'pane-skin', 'pane-ach', 'pane-admin']) $(id).addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
 }
 
 // ---- 일시정지 메뉴 탭: 스킬 트리 · 상점 · 강화 ----
@@ -188,6 +188,8 @@ function tabsRender() {
   $('pane-up').style.display = t === 'up' ? '' : 'none';
   $('pane-skin').style.display = t === 'skin' ? '' : 'none';
   $('pane-ach').style.display = t === 'ach' ? '' : 'none';
+  $('pane-admin').style.display = t === 'admin' ? '' : 'none';
+  if (t === 'admin' && Admin.on) adminRender();
   if (t === 'skin') $('pane-skin').innerHTML = skinHtml();
   if (t === 'ach') $('pane-ach').innerHTML = achHtml();
 }
