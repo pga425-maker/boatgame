@@ -1495,7 +1495,7 @@ function battleshipSalvo(b, d, dt) {
   }
 }
 
-// 항공모함: launchEvery초마다 갑판에서 드론 launchN대(heliEvery번째마다 헬기 1대)를 띄운다. 띄우는 동안 갑판이 열려 약해진다
+// 항공모함: launchEvery초마다 갑판에서 드론 launchN대를 띄우고 heliEvery번째마다 헬기 1대를 더 띄운다. 띄우는 동안 갑판이 열려 약해진다
 function carrierLaunch(b, d, dt) {
   const A = b.ai, S = b.S;
   if (A.openT > 0) {
@@ -1503,8 +1503,8 @@ function carrierLaunch(b, d, dt) {
     A.lampT = (A.lampT || 0) - dt;
     if (A.lampT <= 0) {                                       // 갑판 끝 노란 유도등이 깜박인다
       A.lampT = 0.25;
-      const sh = Math.sin(b.heading), ch = Math.cos(b.heading), y = b.y + b.tpl.deckY * b.vs + 0.4;
-      for (let k = 0; k < 4; k++) { const o = (8 - k * 7) * b.vs, s = (k % 2 ? 1 : -1) * 5.2 * b.vs; fireSys.spawn(b.x + sh * o + ch * s, y, b.z + ch * o - sh * s, 0, 0, 0, 0.2, 1.6, 2.4, 6, 4.5, 0.6, 1, 0, 0, 0, 0, 0.6, -100); }
+      const sh = Math.sin(b.heading), ch = Math.cos(b.heading), y = b.y + b.tpl.deckY * b.vs + 0.4, K = b.vs * (b.tpl.k || 1);
+      for (let k = 0; k < 4; k++) { const o = (8 - k * 7) * K, s = (k % 2 ? 1 : -1) * 5.2 * K; fireSys.spawn(b.x + sh * o + ch * s, y, b.z + ch * o - sh * s, 0, 0, 0, 0.2, 1.6, 2.4, 6, 4.5, 0.6, 1, 0, 0, 0, 0, 0.6, -100); }
     }
     if (A.openT > S.openT - 2.2 && A.openT - dt <= S.openT - 2.2) carrierLaunchNow(b);   // 열리고 조금 뒤 이륙
   }
@@ -1522,10 +1522,13 @@ function carrierLaunch(b, d, dt) {
 function carrierLaunchNow(b) {
   const A = b.ai, S = b.S, sh = Math.sin(b.heading), ch = Math.cos(b.heading);
   A.launches++;
-  const heli = A.launches % S.heliEvery === 0, n = heli ? 1 : S.launchN;
+  // 드론 launchN대, heliEvery번째마다 헬기 1대를 더 (하늘에 떠 있는 함재기는 airMax대까지)
+  let mine = 0;
+  for (let i = 0; i < airs.length; i++) if (airs[i].alive && airs[i].home === b) mine++;
+  const heli = A.launches % S.heliEvery === 0, n = Math.min(S.launchN + (heli ? 1 : 0), Math.max(1, S.airMax - mine)), K = b.vs * (b.tpl.k || 1);
   for (let k = 0; k < n; k++) {
-    const o = (12 - k * 4) * b.vs, s = (k % 2 ? 1.5 : -1.5) * b.vs;
-    const a = airSpawn(heli ? 'heli' : 'drone', b.x + sh * o + ch * s, b.z + ch * o - sh * s, round);
+    const isHeli = heli && k === 0, o = (12 - k * 4) * K, s = (k % 2 ? 1.5 : -1.5) * K;
+    const a = airSpawn(isHeli ? 'heli' : 'drone', b.x + sh * o + ch * s, b.z + ch * o - sh * s, round);
     a.y = b.y + b.tpl.deckY * b.vs + 1.5; a.home = b; a.heading = b.heading;
     a.vx = b.vx + sh * 12; a.vz = b.vz + ch * 12; a.vy = 6;
     fxSplashSmall(a.x, a.y - 1, a.z, 1);
