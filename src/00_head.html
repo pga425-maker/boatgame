@@ -691,6 +691,17 @@ body.touch #i-status .wave b{font-size:30px}
 .mt-close{margin-left:auto;all:unset;cursor:pointer;padding:7px 14px;border-radius:10px;font-size:13px;font-weight:700;color:#e6e9ff;background:rgba(255,255,255,.07);border:1px solid var(--line)}
 .mt-top .mt-close{margin-left:auto}
 #meta-body,.meta-pane{overflow:auto;min-height:0;scrollbar-width:thin}
+.ad-wrap{display:flex;flex-direction:column;gap:9px;padding:4px 2px;color:#e6e9ff}
+.ad-note{font-size:12px;color:#fca5a5}
+.ad-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ad-row>span{min-width:92px;font-size:13px;font-weight:800;color:#c7d2fe}
+.ad-row small{font-size:11px;color:#9fb6c0}
+.ad-b{all:unset;cursor:pointer;padding:6px 11px;border-radius:9px;font-size:13px;font-weight:700;color:#e6e9ff;background:rgba(255,255,255,.08);border:1px solid var(--line)}
+.ad-b:hover{background:rgba(255,255,255,.16)}
+.ad-b.on{background:#fff;color:#0b0d1a}
+#ad-wave{width:76px;padding:6px 8px;border-radius:9px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:#fff;font-size:14px;font-weight:700}
+.ad-msg{font-size:13px;color:#86efac;min-height:18px}
+#admin-tag{position:fixed;left:8px;bottom:6px;z-index:60;padding:2px 8px;border-radius:8px;background:rgba(127,29,29,.75);color:#fecaca;font-size:11px;font-weight:700;pointer-events:none;display:none}
 #meta-body{flex:1}
 .mt-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:2px 0 8px}
 .mt-head>b{font-size:18px;font-weight:800}
@@ -931,12 +942,13 @@ body.lite #hud{text-shadow:none}
         <button type="button" class="cta" id="code-btn">저장 코드</button>
       </div>
     </div>
-    <div id="pz-tabs"><button type="button" data-tab="tree" class="on">스킬 트리</button><button type="button" data-tab="shop">상점</button><button type="button" data-tab="up">강화</button><button type="button" data-tab="skin">스킨</button><button type="button" data-tab="ach">업적</button></div>
+    <div id="pz-tabs"><button type="button" data-tab="tree" class="on">스킬 트리</button><button type="button" data-tab="shop">상점</button><button type="button" data-tab="up">강화</button><button type="button" data-tab="skin">스킨</button><button type="button" data-tab="ach">업적</button><button type="button" data-tab="admin" id="tab-admin" style="display:none">관리자</button></div>
     <div class="pz-pane" id="pane-tree"><div id="sk-trees"></div><div id="sk-info"></div></div>
     <div class="pz-pane" id="pane-shop" style="display:none"></div>
     <div class="pz-pane" id="pane-up" style="display:none"></div>
     <div class="pz-pane meta-pane" id="pane-skin" style="display:none"></div>
     <div class="pz-pane meta-pane" id="pane-ach" style="display:none"></div>
+    <div class="pz-pane meta-pane" id="pane-admin" style="display:none"></div>
     <div id="sk-fx"></div>
     <div id="code-box" class="off"><div class="cb-in"><b>저장 코드</b><span class="dim">이 웨이브 시작 시점입니다. 다른 기기 처음 화면에 붙여 넣으면 여기서 이어 갑니다</span><textarea id="code-out" readonly rows="3"></textarea><div class="cb-btns"><button type="button" class="cta" id="code-copy">복사</button><button type="button" class="cta ghost" id="code-close">닫기</button><span id="copy-msg"></span></div></div></div>
     <p id="pause-msg">화면을 클릭하면 이어서 합니다.</p>

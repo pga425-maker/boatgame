@@ -225,6 +225,7 @@ function damageBoat(b, amount, sx, sz, fromPlayer) {
   if (b.air) return damageAir(b, amount, fromPlayer);
   if (!b.alive) return false;
   if (b.isPlayer && Game.shieldT > 0) return false;     // 수리 아이템 보호막: 무적
+  if (b.isPlayer && Admin.on && Admin.god) return false;   // 관리자: 무적
   if (b.rageT > 0) return false;                        // 기함 격노 연출 중: 잠깐 무적
   if (b.submerged) return false;                        // 잠수한 잠수함은 맞지 않는다
   if (b.isPlayer) { amount = upgPlayerHit(amount, sx, sz); if (amount <= 0) return false; const hk = (bossRef && Math.hypot(sx - bossRef.x, sz - bossRef.z) < 60 ? 'boss_' : '') + DSRC; Upg.hurt[hk] = (Upg.hurt[hk] || 0) + amount; }   // 강화 카드: 장갑·방어막·가시 (기록: 피해 출처)
@@ -1318,6 +1319,7 @@ function spawnEnemy(kind, x, z, heading, n, hunter, leader) {
   if (b.isBoss) {
     b.maxHp = D.boss * Math.pow(waveHpMul(n) / waveHpMul(R.bossEvery), R.bossGrowPow) * lvMul() * (b.S.hpMul || 1); b.hp = b.maxHp;     // 첫 보스 체력에서 일반 적보다 조금 느리게 늘어난다
   }
+  adminScale(b);
   enemies.push(b);
   return b;
 }

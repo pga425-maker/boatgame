@@ -10,8 +10,8 @@ const Setg = { d: 'normal', e: 'sunset', a: 1, v: 0, m: 2, lo: 0 };   // 설정:
 const SaveSt = { code: '', counted: 0 };          // code: 마지막으로 만든 저장 코드, counted: 기록에 이미 더한 이번 판 격파 수
 
 function lsGet(k) { try { return window.localStorage.getItem(k); } catch { return null; } }
-function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch { /* 저장 불가: 코드는 그대로 쓸 수 있다 */ } }
-function lsDel(k) { try { window.localStorage.removeItem(k); } catch { /* 무시 */ } }
+function lsSet(k, v) { if (Admin.on && (k === REC_KEY || k === SAVE_KEY)) return; try { window.localStorage.setItem(k, v); } catch { /* 저장 불가: 코드는 그대로 쓸 수 있다 */ } }
+function lsDel(k) { if (Admin.on && (k === REC_KEY || k === SAVE_KEY)) return; try { window.localStorage.removeItem(k); } catch { /* 무시 */ } }
 
 function recLoad() {
   try { const r = JSON.parse(lsGet(REC_KEY) || 'null'); if (r) recMerge(r); } catch { /* 깨진 기록은 무시 */ }
@@ -34,9 +34,10 @@ function recMerge(r) {
 
 /* ---------- 레벨: 격파·웨이브 클리어로 경험치, 레벨이 오를수록 적이 세지고 판 시작 포인트가 늘어난다 ---------- */
 function lvNeed(lv) { const L = CONFIG.level; return L.base + L.step * (lv - 1); }
-function lvMul() { return 1 + CONFIG.level.enemyPer * (Rec.lv - 1); }        // 적 체력·데미지 배율
+function lvMul() { if (Admin.on) return 1; return 1 + CONFIG.level.enemyPer * (Rec.lv - 1); }        // 적 체력·데미지 배율
 function lvStartPts() { return CONFIG.level.startPts * (Rec.lv - 1); }
 function xpGain(n) {
+  if (Admin.on) return;
   if (Game.state !== 'play' && Game.state !== 'cards') return;
   Rec.xp += n;
   let up = 0;
@@ -50,7 +51,8 @@ function xpGain(n) {
 
 /* ---------- 설정 저장 ---------- */
 function setgSave() {
-  Setg.d = Game.diffKey; Setg.e = Game.envKey; Setg.a = assistOn ? 1 : 0; Setg.v = Cam.view || 0;
+  if (!Admin.on) Setg.d = Game.diffKey;
+  Setg.e = Game.envKey; Setg.a = assistOn ? 1 : 0; Setg.v = Cam.view || 0;
   lsSet(SET_KEY, JSON.stringify(Setg));
 }
 function setgApply(o) {
@@ -108,7 +110,7 @@ function fromCode(code) {
 
 // 웨이브 시작마다: 기록을 갱신하고, 이어하기 저장과 코드를 새로 만든다
 function saveRun() {
-  if (!player.alive) return;
+  if (!player.alive || Admin.on) return;
   recTouch();
   const o = runSnapshot();
   SaveSt.code = toCode(o);
@@ -173,6 +175,7 @@ function initSaveUi() {
   });
   $('cont-new').addEventListener('click', function () { startFromMenu(function () { beginGame(); }); });
   const go = function () {
+    if (adminCodeOk($('code-in').value)) { $('code-in').value = ''; $('code-msg').textContent = ''; adminStart(); return; }
     const o = fromCode($('code-in').value);
     if (!o) { $('code-msg').textContent = '코드가 맞지 않습니다. 다시 확인해 주세요'; return; }
     $('code-msg').textContent = '';
