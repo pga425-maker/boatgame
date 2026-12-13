@@ -10,6 +10,7 @@ for (const diff of ['normal', 'hard']) {
     const { browser, page, logs } = await open({ file });
     const r = await page.evaluate(([diff, weapon]) => {
       const d = __dbg; d.selectDiff(diff); d.beginGame(); d.advance(30, 1 / 60); d.clearEnemies();
+      if (d.CONFIG.air.heli.dodgeP) d.CONFIG.air.heli.dodgeP = 0;   // 피해량만 잰다 (헬기 회피는 helitest.mjs에서 따로 본다)
       const P = d.player, sh = Math.sin(P.heading), ch = Math.cos(P.heading);
       const hx = P.x + sh * 180, hz = P.z + ch * 180, hy = 36;
       const a = d.airSpawn('heli', hx, hz, 5);                 // 5번째 웨이브 헬기

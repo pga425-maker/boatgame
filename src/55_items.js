@@ -129,6 +129,10 @@ function ringOn(x, z, r0, r1, T, a0, a1, col) {
     if (r.on) continue;
     r.on = true; r.x = x; r.z = z; r.r0 = r0; r.r1 = r1; r.t = 0; r.T = T; r.a0 = a0; r.a1 = a1; r.follow = false;
     r.mesh.material.color.copy(col); r.mesh.visible = true;
+    // 위험 구역은 밝은 바다 위에서도 빨갛게: 더하기 합성은 분홍·흰색으로 바래므로 덮어 그리고 진하게
+    const zone = col === ZONE_RED;
+    r.mesh.material.blending = zone ? THREE.NormalBlending : THREE.AdditiveBlending;
+    if (zone) { r.a0 = Math.min(1, a0 + 0.15); r.a1 = Math.max(a1, 0.7); }
     return r;
   }
   return null;
