@@ -1335,6 +1335,8 @@ function Boat(kind) {
   this.turretYaw2 = Math.PI; this.turretErr2 = 0;
   this.mgPivot = new THREE.Group(); this.mgPivot.position.copy(T.mgPos); root.add(this.mgPivot);
   this.mgMesh = new THREE.Mesh(T.mgGeo, boatMat); this.mgPivot.add(this.mgMesh); this.meshes.push(this.mgMesh);
+  this.mgMesh2 = null;
+  if (this.isPlayer) { this.mgMesh2 = new THREE.Mesh(T.mgGeo, boatMat); this.mgMesh2.visible = false; this.mgPivot.add(this.mgMesh2); this.meshes.push(this.mgMesh2); }     // 쌍열 기관총을 사면 나란히 하나 더
   this.mgMuzzle = new THREE.Object3D(); this.mgMuzzle.position.copy(T.mgMuzzle); this.mgPivot.add(this.mgMuzzle);
   // 내 배: 돌아가는 상자형 미사일 발사대와 수직 발사관 덮개
   this.launcher = null; this.launchYaw = 0; this.tubeI = 0; this.vls = null;
@@ -1683,6 +1685,7 @@ Boat.prototype.kill = function () {
   this.sinkSide = rnd() < 0.5 ? -1 : 1; this.sinkBow = rr(-1, 1);
   this.inThrottle = 0; this.inSteer = 0; this.boosting = false;
   for (let i = 0; i < this.meshes.length; i++) { this.meshes[i].material = wreckMat; this.meshes[i].visible = true; }
+  if (this.mgMesh2 && !Skill.twin) this.mgMesh2.visible = false;
   fxExplosion(this.x, this.y + 1.2, this.z, this.isBoss ? 2.6 : (this.kind === 'gunboat' ? 1.5 : 1.1));
 };
 

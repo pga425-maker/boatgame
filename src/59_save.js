@@ -81,7 +81,7 @@ function runSnapshot() {
   const P = player;
   return {
     v: 1, d: Game.diffKey, w: round, k: kills, hp: Math.round(P.hp * 10) / 10, mh: Math.round(P.maxHp * 10) / 10,
-    pt: Skill.pts, sr: Skill.r, sh: Skill.ship, af: Skill.autoFlare ? 1 : 0, td: Skill.topDown ? 1 : 0,
+    pt: Skill.pts, sr: Skill.r, sh: Skill.ship, af: Skill.autoFlare ? 1 : 0, td: Skill.topDown ? 1 : 0, tw: Skill.twin ? 1 : 0,
     mi: Game.missiles, fl: Game.flares, it: Game.items.slice(), sk: Game.skipped.slice(), sm: Game.smokes, is: isleSeed,
     un: Upg.n, up: Upg.picks, uh: Upg.history.slice(), ul: Upg.lives, us: Upg.second, ush: Upg.shieldHp,
     rec: Rec, set: { d: Game.diffKey, e: Game.envKey, a: assistOn ? 1 : 0, v: Cam.view || 0 }
@@ -130,7 +130,7 @@ function loadRun(o) {
   beginGame(true);
   clearEnemies();
   const P = player;
-  Skill.r = o.sr || {}; Skill.pts = o.pt || 0; Skill.ship = o.sh || 0; Skill.autoFlare = !!o.af; Skill.topDown = !!o.td;
+  Skill.r = o.sr || {}; Skill.pts = o.pt || 0; Skill.ship = o.sh || 0; Skill.autoFlare = !!o.af; Skill.topDown = !!o.td; Skill.twin = !!o.tw; twinApply();
   Upg.n = o.un || {}; Upg.picks = o.up || 0; Upg.history.length = 0; (o.uh || []).forEach(function (x) { Upg.history.push(x); });
   Upg.lives = o.ul || 0; Upg.second = o.us || 0; Upg.shieldHp = o.ush || 0;
   for (let i = 0; i < un('ally'); i++) upgSpawnAlly();

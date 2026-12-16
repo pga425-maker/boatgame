@@ -406,20 +406,24 @@ function heliSpecial(a, C, d, see, dt) {
   if (a.bombPh > 0) {
     const R = C.bombR;
     a.ringT -= dt;
-    if (a.ringT <= 0) { a.ringT = 0.4; ringOn(a.bombX, a.bombZ, R * 0.92, R, 0.4, 0.85, 0.35, ZONE_RED); }
+    if (a.ringT <= 0) {
+      a.ringT = 0.4; ringOn(a.bombX, a.bombZ, R * 0.92, R, 0.4, 0.85, 0.35, ZONE_RED);
+      ringOn(a.bombX, a.bombZ, R * C.bombHalo * 0.97, R * C.bombHalo, 0.4, 0.5, 0.38, ZONE_HALO);     // 바깥 둘레: 여기까지는 약한 피해
+    }
     a.bombW -= dt;
     if (a.bombPh === 1 && a.bombW <= 0) {
       const T = C.bombFlight, g = 22, n = C.bombN;
       for (let k = 0; k < n; k++) {
         const q = k * 2.4 + a.bombX, r = Math.sqrt((k + 0.5) / n) * (R - 6), tx = a.bombX + Math.cos(q) * r, tz = a.bombZ + Math.sin(q) * r;    // 원 전체에 고르게
         const T2 = T * rr(0.92, 1.08), ox = a.x + rr(-1.5, 1.5), oy = a.y - 1.2, oz = a.z + rr(-1.5, 1.5);
-        shellSpawn(ox, oy, oz, (tx - ox) / T2, (0.4 - oy + 0.5 * g * T2 * T2) / T2, (tz - oz) / T2, g, 1, 0, 0, 1, 1.6);     // 폭탄 자체는 피해 0 (연출)
+        const bs = shellSpawn(ox, oy, oz, (tx - ox) / T2, (0.4 - oy + 0.5 * g * T2 * T2) / T2, (tz - oz) / T2, g, 1, 0, 0, 1, 2.0);     // 폭탄 자체는 피해 0 (연출)
+        if (bs) { bs.bomb = true; bs.mesh.geometry = bombGeo; bs.mesh.material = bombMat; }
       }
       fireSys.spawn(a.x, a.y - 1.2, a.z, 0, 0, 0, 0.1, 2, 4, 11, 7, 3, 1, 0, 0, 0, 0, 0.5, -100);
       Sound.playAt('missile', a.x, a.z, 0.6, 1.1);
       a.bombPh = 2; a.bombI = T; a.bombW = T * 1.1 + 0.3;
     } else if (a.bombPh === 2) {
-      if (a.bombI > 0) { a.bombI -= dt; if (a.bombI <= 0) { zoneHit(a.bombX, a.bombZ, R, C.bombZone * a.dmgMul, 'bomb'); addTraumaAt(a.bombX, a.bombZ, 0.4); } }
+      if (a.bombI > 0) { a.bombI -= dt; if (a.bombI <= 0) { zoneHit(a.bombX, a.bombZ, R, C.bombZone * a.dmgMul, 'bomb', C.bombHalo, C.bombHaloMul); addTraumaAt(a.bombX, a.bombZ, 0.4); } }
       if (a.bombW <= 0) a.bombPh = 0;
     }
     return;

@@ -2,12 +2,12 @@
  * 적을 격파할 때마다 포인트(일반 적 4점, 기함 15점)를 받는다. 일시정지(Esc·K·폰 일시정지 버튼)하면 나오는 나무 모양 트리에서 쓴다.
  * 나무(선체·기관총·함포·미사일·엔진)마다 아래 뿌리에서 시작해 두 갈래로 뻗고, 큰 마디에서 모였다가 맨 위 궁극 스킬 두 개로 끝난다.
  * 작은 마디는 이어진 앞 마디를 1단계라도 찍으면 열리고, 큰 마디는 앞 마디를 끝까지 찍어야 열린다. 포인트와 스킬은 그 판에서만 유지된다 */
-const Skill = { pts: 0, r: {}, sel: null, ship: 0, tab: 'tree', autoFlare: false, topDown: false, fx: null, fxN: 0, bought: null };
+const Skill = { pts: 0, r: {}, sel: null, ship: 0, tab: 'tree', autoFlare: false, topDown: false, twin: false, fx: null, fxN: 0, bought: null };
 
 function skillNodes() { const out = []; const T = CONFIG.skills.trees; for (let i = 0; i < T.length; i++) for (let j = 0; j < T[i].nodes.length; j++) out.push([T[i], T[i].nodes[j]]); return out; }
 function skillNode(id) { const T = CONFIG.skills.trees; for (let i = 0; i < T.length; i++) for (let j = 0; j < T[i].nodes.length; j++) if (T[i].nodes[j].id === id) return [T[i], T[i].nodes[j]]; return null; }
 
-function skillReset() { Skill.pts = 0; Skill.r = {}; Skill.sel = null; Skill.ship = 0; Skill.tab = 'tree'; Skill.autoFlare = false; Skill.topDown = false; }
+function skillReset() { Skill.pts = 0; Skill.r = {}; Skill.sel = null; Skill.ship = 0; Skill.tab = 'tree'; Skill.autoFlare = false; Skill.topDown = false; Skill.twin = false; }
 function skillGain(boss) { Skill.pts += boss ? CONFIG.skills.perBoss : CONFIG.skills.perKill; }
 // 찍은 마디들의 효과 합 (field: hp, armor, killHeal, regen, mg, mgRate, mgRange, cn, reload, blast, mis, misMax, misDrop, misBlast, speed, accel, turn, boost, boostRegen, rev, boostSpd)
 function skillSum(field) {
@@ -256,12 +256,13 @@ const SHOP_ICON = {
   shield: '<path d="M12 3 L20 6 V12 Q20 18 12 21 Q4 18 4 12 V6 Z" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M8.5 12 L11 14.5 L15.5 9.5" stroke="currentColor" stroke-width="1.8" fill="none"/>',
   barrage: '<path d="M2 11 L12 6 L22 11 L19 12.5 L17 11.5 L15 13 L12 11.5 L9 13 L7 11.5 L5 12.5 Z" fill="currentColor"/><path d="M8 16 v3 M12 15 v4 M16 16 v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
   nuke: '<circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 10 L9 4.8 A8 8 0 0 1 15 4.8 Z M13.7 13 L19.7 13 A8 8 0 0 1 16.7 18.2 Z M10.3 13 L7.3 18.2 A8 8 0 0 1 4.3 13 Z" fill="currentColor"/>',
+  twin: '<path d="M8 21 V9 M16 21 V9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M8 6 V3 M16 6 V3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="2 2.2"/><rect x="5.5" y="9" width="13" height="3" rx="1" fill="currentColor"/>',
   topdown: '<path d="M12 3 V13 M9 6 L12 3 L15 6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M17 9 Q20 13 15 19" stroke="currentColor" stroke-width="1.6" fill="none" stroke-dasharray="2 2"/><path d="M3 17 Q6 15.5 9 17 T15 17 T21 17" stroke="currentColor" stroke-width="1.4" fill="none" opacity=".7"/><path d="M8 20.5 H13 L14 19.5 L13 18.5 H8 Z" fill="currentColor"/>',
   smoke1: '<circle cx="9" cy="13" r="4.5" fill="currentColor" opacity=".55"/><circle cx="15" cy="11" r="5" fill="currentColor" opacity=".8"/><circle cx="12" cy="16" r="3.5" fill="currentColor"/>',
   smoke5: '<circle cx="6" cy="14" r="3.5" fill="currentColor" opacity=".5"/><circle cx="11" cy="10" r="4.5" fill="currentColor" opacity=".75"/><circle cx="17" cy="12" r="4.5" fill="currentColor" opacity=".9"/><circle cx="12" cy="16" r="3.5" fill="currentColor"/><path d="M3 20 H21" stroke="currentColor" stroke-width="1.4" opacity=".6"/>',
   autoflare: '<circle cx="12" cy="13" r="2.4" fill="currentColor"/><path d="M12 9 V4 M8.5 10.5 L5 7 M15.5 10.5 L19 7 M7.5 14 H3 M16.5 14 H21" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M5 20 Q12 16 19 20" stroke="currentColor" stroke-width="1.4" fill="none" opacity=".6"/>'
 };
-const SHOP_PERM = { autoflare: 'autoFlare', topdown: 'topDown' };     // 영구 상품 → Skill에 켜지는 값
+const SHOP_PERM = { autoflare: 'autoFlare', topdown: 'topDown', twin: 'twin' };     // 영구 상품 → Skill에 켜지는 값
 const SHOP_DESC = {
   cluster: '조준한 곳(1.5km 안) 350m에 자탄 15발을 흩뿌립니다',
   torpedo: '어뢰 6발이 가까운 적부터 쫓아가 들이받습니다',
@@ -275,7 +276,8 @@ const SHOP_DESC = {
   barrage: '적이 몰린 해역에 B-2가 폭탄과 미사일을 퍼붓습니다',
   nuke: '조준한 곳에 B-2가 핵폭탄을 떨어뜨립니다 (600m)',
   autoflare: '적 미사일이 250m 안에 오면 플레어가 저절로 나갑니다',
-  topdown: '모든 미사일이 적 위로 내리꽂힙니다. 잠수함도 맞고 데미지 +30%'
+  topdown: '모든 미사일이 적 위로 내리꽂힙니다. 잠수함도 맞고 데미지 +30%',
+  twin: '기관총이 두 줄로 나갑니다. 한 발 데미지 +60%'
 };
 function shopWhy(it) {
   if (it.perm) return Skill[SHOP_PERM[it.id]] ? '보유 중' : (Skill.pts < it.cost ? '포인트 부족' : '');
@@ -291,7 +293,7 @@ function shopBuy(id) {
   Skill.pts -= it.cost;
   if (it.id === 'missile') Game.missiles = Math.min(CONFIG.missile.maxAmmo, Game.missiles + it.n);
   else if (it.smoke) Game.smokes += it.smoke;
-  else if (it.perm) Skill[SHOP_PERM[it.id]] = true;
+  else if (it.perm) { Skill[SHOP_PERM[it.id]] = true; if (it.id === 'twin') twinApply(); }
   else Game.items.push(it.id);
   Skill.bought = it.id;
   Sound.play('pickup', 0.6, 1.1, 0);

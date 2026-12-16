@@ -1276,6 +1276,7 @@ const CONFIG = {
     perKill: 8, perBoss: 30,
     // 배 강화: 한 번에 cost점, 성공하면 기관총 데미지·최대 체력·미사일 데미지가 각각 per씩. rates[n]이 n+1강 성공 확률 (실패하면 포인트만 잃는다)
     // 끝없이 강화: rates[n]이 n+1강 확률, 그 뒤로는 after에서 1강마다 step씩 내려가고 min 밑으로는 안 내려간다
+    twin: { dmg: 1.6, side: 0.36 },    // 쌍열 기관총: 한 발 데미지 배율, 좌우 총구 간격(m). 연사 속도는 그대로 (번갈아 쏜다)
     ship: { cost: 10, per: 0.03, rates: [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55], after: 0.5, step: 0.02, min: 0.2 },
     // 포인트 상점
     shop: [
@@ -1291,7 +1292,8 @@ const CONFIG = {
       { id: 'smoke1', name: '연막탄 1발', cost: 15, smoke: 1 },
       { id: 'smoke5', name: '연막탄 5발', cost: 60, smoke: 5 },
       { id: 'autoflare', name: '자동 플레어', cost: 60, perm: true },
-      { id: 'topdown', name: '탑다운 미사일', cost: 70, perm: true }
+      { id: 'topdown', name: '탑다운 미사일', cost: 70, perm: true },
+      { id: 'twin', name: '쌍열 기관총', cost: 90, perm: true }
     ],
     trees: [
       { key: 'hull', name: '선체', color: '#3ee08a', nodes: [
@@ -1361,7 +1363,8 @@ const CONFIG = {
     damage: 3,            // 한 발 데미지
     armor: { fast: 1.0, misboat: 1.0, gunboat: 0.7, minelayer: 0.7, sub: 0.7, boss: 0.45, battleship: 0.3, carrier: 0.5, bigsub: 0.6 },   // 장갑: 배 종류별로 기관총 데미지가 들어가는 비율 (함포·미사일·아이템은 그대로)
     speed: 400,           // 탄속
-    spread: 0.014,        // 탄 퍼짐 (rad)
+    spread: 0.006,        // 탄 퍼짐 (rad)
+    missR: [1.5, 2.5],    // 락온·사격 컴퓨터로 쏠 때 빗나가는 탄이 표적에서 벗어나는 거리(m)
     range: 800,           // 사거리
     gravity: 0,           // 탄 낙차 (0 = 일직선으로 쭉 날아감)
     shake: 0.006          // 한 발마다 쌓이는 화면 흔들림 (연사해도 조준이 크게 떨리지 않게)
@@ -1572,18 +1575,18 @@ const CONFIG = {
   smoke: { per: 5, near: 300, dist: [300, 400], fan: 0.42, ring: 22, cloudR: 44, grow: 2.2, life: 22, height: 26, carveR: 10, carveT: 7, autoHp: 25, puffs: 34 },
   // 하늘의 적: 공격 헬기(기총·로켓)와 자폭 드론 떼. 레이더에는 세모로 보인다
   air: {
-    heli: { hp: 90, alt: [30, 42], speed: 40, orbit: [230, 360], mgDamage: 1.5, mgRate: 11, mgSpeed: 320, mgRange: 520, burst: [6, 10], burstPause: [1.3, 2.3],
+    heli: { hp: 90, alt: [30, 42], speed: 40, orbit: [230, 360], mgDamage: 1.5, mgRate: 14, mgSpeed: 320, mgRange: 560, burst: [11, 17], burstPause: [0.8, 1.5],
       rocketEvery: [8, 11], rockets: 4, rocketDmg: 9, rocketR: 10, rocketSpeed: 150, from: 5, every: 4, max: 3,
       // 헬기 전용 특수 공격: specEvery초마다 EMP → 폭격 → 유도 미사일 순으로 하나씩 돌아가며 한다
       specEvery: [12, 16],
       // EMP: lock초 동안 빨간 레이저로 비춘 뒤 붉은 원(반지름 empR)을 empWarn초 띄우고 터진다. 원 안에 있으면 empStun초 동안 엔진 정지·B-2류 아이템 사용 불가.
       //   섬·연막에 가리면 조준이 끊긴다. empLead: 내가 가는 쪽을 앞서 겨누는 정도
-      lock: 2.0, lockRange: [150, 600], empWarn: 2.0, empR: 30, empStun: 3.0, empLead: 0.5,
+      lock: 2.0, lockRange: [150, 600], empWarn: 2.0, empR: 40, empStun: 3.0, empLead: 0.5,
       // 유도 미사일: 조준 없이 바로 1발. 플레어로 떼어낸다
       hfRange: [150, 600], hfDmg: 25, hfRadius: 8, hfSpeed: 95, hfTurn: 1.0,
       // 폭격: 내 자리(앞서 겨눔 bombLead)에 붉은 원(반지름 bombR)을 bombWarn초 띄운 뒤, 원 안에 있으면 무조건 bombZone 피해.
-      //   폭탄 bombN발은 원 전체에 떨어지는 연출 (폭탄 자체는 피해가 없다)
-      bombWarn: 2.4, bombN: 12, bombR: 56, bombZone: 24, bombFlight: 2.2, bombLead: 0.5, bombRange: [120, 560],
+      //   폭탄 bombN발은 원 전체에 떨어지는 연출 (폭탄 자체는 피해가 없다). 원 밖 bombHalo배 반지름까지는 가장자리에서 멀수록 약해지는 피해 (원 가장자리에서 bombHaloMul배)
+      bombWarn: 2.4, bombN: 18, bombR: 76, bombHalo: 1.5, bombHaloMul: 0.4, bombZone: 24, bombFlight: 2.2, bombLead: 0.5, bombRange: [120, 560],
       // 회피: 내 미사일이 dodgeR m 안에 오면 dodgeP 확률로 옆으로 빠지며 섬광탄을 뿌려 미사일을 따돌린다
       dodgeP: 0.35, dodgeR: 70 },
     drone: { hp: 5, alt: [14, 24], speed: 44, diveSpeed: 64, diveR: 150, dmg: 13, r: 9, from: 4, size: [4, 11], decoyP: 0.65 }
@@ -4468,6 +4471,8 @@ function Boat(kind) {
   this.turretYaw2 = Math.PI; this.turretErr2 = 0;
   this.mgPivot = new THREE.Group(); this.mgPivot.position.copy(T.mgPos); root.add(this.mgPivot);
   this.mgMesh = new THREE.Mesh(T.mgGeo, boatMat); this.mgPivot.add(this.mgMesh); this.meshes.push(this.mgMesh);
+  this.mgMesh2 = null;
+  if (this.isPlayer) { this.mgMesh2 = new THREE.Mesh(T.mgGeo, boatMat); this.mgMesh2.visible = false; this.mgPivot.add(this.mgMesh2); this.meshes.push(this.mgMesh2); }     // 쌍열 기관총을 사면 나란히 하나 더
   this.mgMuzzle = new THREE.Object3D(); this.mgMuzzle.position.copy(T.mgMuzzle); this.mgPivot.add(this.mgMuzzle);
   // 내 배: 돌아가는 상자형 미사일 발사대와 수직 발사관 덮개
   this.launcher = null; this.launchYaw = 0; this.tubeI = 0; this.vls = null;
@@ -4816,6 +4821,7 @@ Boat.prototype.kill = function () {
   this.sinkSide = rnd() < 0.5 ? -1 : 1; this.sinkBow = rr(-1, 1);
   this.inThrottle = 0; this.inSteer = 0; this.boosting = false;
   for (let i = 0; i < this.meshes.length; i++) { this.meshes[i].material = wreckMat; this.meshes[i].visible = true; }
+  if (this.mgMesh2 && !Skill.twin) this.mgMesh2.visible = false;
   fxExplosion(this.x, this.y + 1.2, this.z, this.isBoss ? 2.6 : (this.kind === 'gunboat' ? 1.5 : 1.1));
 };
 
@@ -4859,13 +4865,26 @@ let MIS_AUTO = false;                                     // 강화 카드가 �
 let DSRC = 'item';                                         // 테스트 기록용: 지금 들어가는 피해의 출처
 
 /* ---------- 포탄: 포물선으로 날아가 물이나 보트에 맞으면 터진다 ---------- */
-const SHELL_MAX = 36;
+const SHELL_MAX = 48;
 const shells = [];
-let shellMatP = null, shellMatE = null;
+let shellMatP = null, shellMatE = null, shellGeo = null, bombGeo = null, bombMat = null;
+// 폭탄 모양: 굵은 물방울 몸통 + 십자 꼬리날개 (z축이 앞)
+function makeBombGeo() {
+  const pts = [[0, 0.62], [0.1, 0.57], [0.2, 0.44], [0.26, 0.2], [0.27, -0.05], [0.23, -0.3], [0.13, -0.46], [0.08, -0.52], [0, -0.52]].map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+  const parts = [new THREE.LatheGeometry(pts, 10)];
+  parts[0].rotateX(Math.PI / 2);
+  for (let i = 0; i < 2; i++) { const f = new THREE.BoxGeometry(i ? 0.03 : 0.66, i ? 0.66 : 0.03, 0.26); f.translate(0, 0, -0.5); parts.push(f); }
+  let n = 0; const flat = parts.map(function (g) { const q = g.index ? g.toNonIndexed() : g; n += q.attributes.position.count; return q; });
+  const pos = new Float32Array(n * 3); let o = 0;
+  for (const g of flat) { pos.set(g.attributes.position.array, o); o += g.attributes.position.array.length; }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  return out;
+}
 
 function initShells() {
   const geo = new THREE.SphereGeometry(0.16, 8, 6);
   geo.scale(1, 1, 2.8);
+  shellGeo = geo; bombGeo = makeBombGeo(); bombMat = new THREE.MeshBasicMaterial({ color: sRGB(0x4b5238) });
   // 탄두는 어두운 금속색 (빛은 꽁무니 예광제가 낸다)
   shellMatP = new THREE.MeshBasicMaterial({ color: sRGB(0x3b3f43) });
   shellMatE = new THREE.MeshBasicMaterial({ color: sRGB(0x3b3f43) });
@@ -4874,7 +4893,7 @@ function initShells() {
     const mesh = new THREE.Mesh(geo, shellMatP);
     mesh.visible = false;
     scene.add(mesh);
-    shells.push({ on: false, near: null, homing: null, tx: 0, tz: 0, mesh: mesh, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, owner: 0, dmg: 0, splash: 0, radius: 0, scale: 1, life: 0, trail: 0, sx: 0, sz: 0 });
+    shells.push({ on: false, near: null, homing: null, tx: 0, tz: 0, mesh: mesh, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, owner: 0, dmg: 0, splash: 0, radius: 0, scale: 1, life: 0, trail: 0, sx: 0, sz: 0, bomb: false });
   }
 }
 
@@ -4885,6 +4904,7 @@ function shellSpawn(x, y, z, vx, vy, vz, g, owner, dmg, splash, radius, scale) {
     s.on = true; s.x = x; s.y = y; s.z = z; s.vx = vx; s.vy = vy; s.vz = vz; s.g = g; s.owner = owner;
     s.dmg = dmg; s.splash = splash; s.radius = radius; s.scale = scale; s.life = 9; s.trail = 0; s.sx = x; s.sz = z; s.near = null; s.tx = x; s.tz = z; s.homing = null;
     s.mesh.material = owner === 0 ? shellMatP : shellMatE;
+    s.bomb = false; if (s.mesh.geometry !== shellGeo) s.mesh.geometry = shellGeo;
     s.mesh.scale.setScalar(scale);
     s.mesh.position.set(x, y, z);
     s.mesh.visible = true;
@@ -4914,6 +4934,9 @@ function shellImpact(s, x, y, z, boat, t) {
     Sound.playAt('explosion', x, z, 0.8, rr(1.0, 1.25));
     if (fromPlayer) upgShellHit(s, boat, x, z);
     if (s.dmg > 0 || fromPlayer) damageBoat(boat, s.dmg, s.sx, s.sz, fromPlayer);     // 피해 0인 연출용 포탄(구역 공격)은 맞아도 피해를 주지 않는다
+  } else if (s.bomb) {
+    fxWaterColumn(x, z, 1.3, t); fxExplosion(x, y + 0.8, z, 0.55);
+    Sound.playAt('explosion', x, z, 0.7, rr(1.1, 1.4));
   } else {
     fxWaterColumn(x, z, s.scale, t);
     Sound.playAt('splashBig', x, z, 1.0, rr(0.9, 1.1));
@@ -5047,6 +5070,7 @@ function fireCannon(b, tx, tz, speed, g, dmg, splash, radius, owner, recoil, sca
 function fireMG(b, tx, ty, tz, speed, spread, dmg, owner, life, tgt) {
   b.mgMuzzle.getWorldPosition(_v1);
   let dx = tx - _v1.x, dy = ty - _v1.y, dz = tz - _v1.z;
+  if (mgSide && b === player) { const hl = Math.hypot(dx, dz) || 1; _v1.x += dz / hl * mgSide; _v1.z -= dx / hl * mgSide; }     // 쌍열 기관총: 조준 방향과 나란히 좌우로 벌어진 총구
   let d = Math.sqrt(dx * dx + dy * dy + dz * dz);
   if (d < 1e-3) return;
   dx /= d; dy /= d; dz /= d;
@@ -6307,11 +6331,17 @@ function bossKindAt(n) {
 
 // 전함 주포: 떨어질 자리를 붉은 원으로 salvoWarn초 동안 알린 뒤 포탑 둘에서 3발씩 쏜다
 // 붉은 원 구역 공격: 원(중심 cx,cz 반지름 R) 안에 내 배가 있으면 포탄이 어디 떨어지든 반드시 dmg를 입는다
-function zoneHit(cx, cz, R, dmg, src) {
+// halo(원 반지름의 몇 배까지) · haloMul(원 가장자리에서의 비율)을 주면, 원 밖 그 거리까지는 멀수록 약해지는 피해를 준다
+function zoneHit(cx, cz, R, dmg, src, halo, haloMul) {
   const P = player;
-  if (!P.alive || Math.hypot(P.x - cx, P.z - cz) > R) return false;
-  DSRC = src; damageBoat(P, dmg, cx, cz, false); DSRC = 'item';
-  return true;
+  if (!P.alive) return false;
+  const d = Math.hypot(P.x - cx, P.z - cz);
+  if (d <= R) { DSRC = src; damageBoat(P, dmg, cx, cz, false); DSRC = 'item'; return true; }
+  if (halo > 1 && d < R * halo) {
+    DSRC = src; damageBoat(P, dmg * haloMul * (1 - (d - R) / (R * (halo - 1))), cx, cz, false); DSRC = 'item';
+    return true;
+  }
+  return false;
 }
 function battleshipSalvo(b, d, dt) {
   const A = b.ai, S = b.S, P = player;
@@ -6446,7 +6476,7 @@ const crates = [];               // 바다에 떠 있는 보급 상자
 const iproj = [];                // 아이템 발사체 (운반탄, 자탄, 포격탄, 어뢰)
 const mineList = [];             // 깔아 둔 기뢰
 const rings = [];                // 바다 위 표시 고리 (포격 구역, 핵 착탄 지점, 충격파)
-const IP_MAX = 96, MINE_MAX = 40, RING_MAX = 8, CRATE_MAX = 8;
+const IP_MAX = 96, MINE_MAX = 40, RING_MAX = 12, CRATE_MAX = 8;
 const bombers = [];              // 지원 온 B-2 폭격기
 let nukeGlow = 0;                // 핵폭탄 자리 초록 바다 세기
 let empTagEl = null, empTagTxt = '';
@@ -6568,13 +6598,13 @@ function ringOn(x, z, r0, r1, T, a0, a1, col) {
     r.mesh.material.color.copy(col); r.mesh.visible = true;
     // 위험 구역은 밝은 바다 위에서도 빨갛게: 더하기 합성은 분홍·흰색으로 바래므로 덮어 그리고 진하게
     const zone = col === ZONE_RED;
-    r.mesh.material.blending = zone ? THREE.NormalBlending : THREE.AdditiveBlending;
+    r.mesh.material.blending = (zone || col === ZONE_HALO) ? THREE.NormalBlending : THREE.AdditiveBlending;     // 바깥 둘레(ZONE_HALO)도 덮어 그려서 주황색이 바래지 않게
     if (zone) { r.a0 = Math.min(1, a0 + 0.15); r.a1 = Math.max(a1, 0.7); }
     return r;
   }
   return null;
 }
-const ZONE_RED = new THREE.Color(1.2, 0.25, 0.15), RING_CYAN = new THREE.Color(0.3, 1.2, 1.6), RING_WHITE = new THREE.Color(1.6, 1.5, 1.3);
+const ZONE_HALO = new THREE.Color(1.3, 0.6, 0.15), ZONE_RED = new THREE.Color(1.2, 0.25, 0.15), RING_CYAN = new THREE.Color(0.3, 1.2, 1.6), RING_WHITE = new THREE.Color(1.6, 1.5, 1.3);
 
 function projSpawn(kind) {
   for (let i = 0; i < IP_MAX; i++) {
@@ -7397,12 +7427,12 @@ function flareShock(m, x, z) {
  * 적을 격파할 때마다 포인트(일반 적 4점, 기함 15점)를 받는다. 일시정지(Esc·K·폰 일시정지 버튼)하면 나오는 나무 모양 트리에서 쓴다.
  * 나무(선체·기관총·함포·미사일·엔진)마다 아래 뿌리에서 시작해 두 갈래로 뻗고, 큰 마디에서 모였다가 맨 위 궁극 스킬 두 개로 끝난다.
  * 작은 마디는 이어진 앞 마디를 1단계라도 찍으면 열리고, 큰 마디는 앞 마디를 끝까지 찍어야 열린다. 포인트와 스킬은 그 판에서만 유지된다 */
-const Skill = { pts: 0, r: {}, sel: null, ship: 0, tab: 'tree', autoFlare: false, topDown: false, fx: null, fxN: 0, bought: null };
+const Skill = { pts: 0, r: {}, sel: null, ship: 0, tab: 'tree', autoFlare: false, topDown: false, twin: false, fx: null, fxN: 0, bought: null };
 
 function skillNodes() { const out = []; const T = CONFIG.skills.trees; for (let i = 0; i < T.length; i++) for (let j = 0; j < T[i].nodes.length; j++) out.push([T[i], T[i].nodes[j]]); return out; }
 function skillNode(id) { const T = CONFIG.skills.trees; for (let i = 0; i < T.length; i++) for (let j = 0; j < T[i].nodes.length; j++) if (T[i].nodes[j].id === id) return [T[i], T[i].nodes[j]]; return null; }
 
-function skillReset() { Skill.pts = 0; Skill.r = {}; Skill.sel = null; Skill.ship = 0; Skill.tab = 'tree'; Skill.autoFlare = false; Skill.topDown = false; }
+function skillReset() { Skill.pts = 0; Skill.r = {}; Skill.sel = null; Skill.ship = 0; Skill.tab = 'tree'; Skill.autoFlare = false; Skill.topDown = false; Skill.twin = false; }
 function skillGain(boss) { Skill.pts += boss ? CONFIG.skills.perBoss : CONFIG.skills.perKill; }
 // 찍은 마디들의 효과 합 (field: hp, armor, killHeal, regen, mg, mgRate, mgRange, cn, reload, blast, mis, misMax, misDrop, misBlast, speed, accel, turn, boost, boostRegen, rev, boostSpd)
 function skillSum(field) {
@@ -7651,12 +7681,13 @@ const SHOP_ICON = {
   shield: '<path d="M12 3 L20 6 V12 Q20 18 12 21 Q4 18 4 12 V6 Z" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M8.5 12 L11 14.5 L15.5 9.5" stroke="currentColor" stroke-width="1.8" fill="none"/>',
   barrage: '<path d="M2 11 L12 6 L22 11 L19 12.5 L17 11.5 L15 13 L12 11.5 L9 13 L7 11.5 L5 12.5 Z" fill="currentColor"/><path d="M8 16 v3 M12 15 v4 M16 16 v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
   nuke: '<circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 10 L9 4.8 A8 8 0 0 1 15 4.8 Z M13.7 13 L19.7 13 A8 8 0 0 1 16.7 18.2 Z M10.3 13 L7.3 18.2 A8 8 0 0 1 4.3 13 Z" fill="currentColor"/>',
+  twin: '<path d="M8 21 V9 M16 21 V9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M8 6 V3 M16 6 V3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="2 2.2"/><rect x="5.5" y="9" width="13" height="3" rx="1" fill="currentColor"/>',
   topdown: '<path d="M12 3 V13 M9 6 L12 3 L15 6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M17 9 Q20 13 15 19" stroke="currentColor" stroke-width="1.6" fill="none" stroke-dasharray="2 2"/><path d="M3 17 Q6 15.5 9 17 T15 17 T21 17" stroke="currentColor" stroke-width="1.4" fill="none" opacity=".7"/><path d="M8 20.5 H13 L14 19.5 L13 18.5 H8 Z" fill="currentColor"/>',
   smoke1: '<circle cx="9" cy="13" r="4.5" fill="currentColor" opacity=".55"/><circle cx="15" cy="11" r="5" fill="currentColor" opacity=".8"/><circle cx="12" cy="16" r="3.5" fill="currentColor"/>',
   smoke5: '<circle cx="6" cy="14" r="3.5" fill="currentColor" opacity=".5"/><circle cx="11" cy="10" r="4.5" fill="currentColor" opacity=".75"/><circle cx="17" cy="12" r="4.5" fill="currentColor" opacity=".9"/><circle cx="12" cy="16" r="3.5" fill="currentColor"/><path d="M3 20 H21" stroke="currentColor" stroke-width="1.4" opacity=".6"/>',
   autoflare: '<circle cx="12" cy="13" r="2.4" fill="currentColor"/><path d="M12 9 V4 M8.5 10.5 L5 7 M15.5 10.5 L19 7 M7.5 14 H3 M16.5 14 H21" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M5 20 Q12 16 19 20" stroke="currentColor" stroke-width="1.4" fill="none" opacity=".6"/>'
 };
-const SHOP_PERM = { autoflare: 'autoFlare', topdown: 'topDown' };     // 영구 상품 → Skill에 켜지는 값
+const SHOP_PERM = { autoflare: 'autoFlare', topdown: 'topDown', twin: 'twin' };     // 영구 상품 → Skill에 켜지는 값
 const SHOP_DESC = {
   cluster: '조준한 곳(1.5km 안) 350m에 자탄 15발을 흩뿌립니다',
   torpedo: '어뢰 6발이 가까운 적부터 쫓아가 들이받습니다',
@@ -7670,7 +7701,8 @@ const SHOP_DESC = {
   barrage: '적이 몰린 해역에 B-2가 폭탄과 미사일을 퍼붓습니다',
   nuke: '조준한 곳에 B-2가 핵폭탄을 떨어뜨립니다 (600m)',
   autoflare: '적 미사일이 250m 안에 오면 플레어가 저절로 나갑니다',
-  topdown: '모든 미사일이 적 위로 내리꽂힙니다. 잠수함도 맞고 데미지 +30%'
+  topdown: '모든 미사일이 적 위로 내리꽂힙니다. 잠수함도 맞고 데미지 +30%',
+  twin: '기관총이 두 줄로 나갑니다. 한 발 데미지 +60%'
 };
 function shopWhy(it) {
   if (it.perm) return Skill[SHOP_PERM[it.id]] ? '보유 중' : (Skill.pts < it.cost ? '포인트 부족' : '');
@@ -7686,7 +7718,7 @@ function shopBuy(id) {
   Skill.pts -= it.cost;
   if (it.id === 'missile') Game.missiles = Math.min(CONFIG.missile.maxAmmo, Game.missiles + it.n);
   else if (it.smoke) Game.smokes += it.smoke;
-  else if (it.perm) Skill[SHOP_PERM[it.id]] = true;
+  else if (it.perm) { Skill[SHOP_PERM[it.id]] = true; if (it.id === 'twin') twinApply(); }
   else Game.items.push(it.id);
   Skill.bought = it.id;
   Sound.play('pickup', 0.6, 1.1, 0);
@@ -8861,7 +8893,7 @@ function runSnapshot() {
   const P = player;
   return {
     v: 1, d: Game.diffKey, w: round, k: kills, hp: Math.round(P.hp * 10) / 10, mh: Math.round(P.maxHp * 10) / 10,
-    pt: Skill.pts, sr: Skill.r, sh: Skill.ship, af: Skill.autoFlare ? 1 : 0, td: Skill.topDown ? 1 : 0,
+    pt: Skill.pts, sr: Skill.r, sh: Skill.ship, af: Skill.autoFlare ? 1 : 0, td: Skill.topDown ? 1 : 0, tw: Skill.twin ? 1 : 0,
     mi: Game.missiles, fl: Game.flares, it: Game.items.slice(), sk: Game.skipped.slice(), sm: Game.smokes, is: isleSeed,
     un: Upg.n, up: Upg.picks, uh: Upg.history.slice(), ul: Upg.lives, us: Upg.second, ush: Upg.shieldHp,
     rec: Rec, set: { d: Game.diffKey, e: Game.envKey, a: assistOn ? 1 : 0, v: Cam.view || 0 }
@@ -8910,7 +8942,7 @@ function loadRun(o) {
   beginGame(true);
   clearEnemies();
   const P = player;
-  Skill.r = o.sr || {}; Skill.pts = o.pt || 0; Skill.ship = o.sh || 0; Skill.autoFlare = !!o.af; Skill.topDown = !!o.td;
+  Skill.r = o.sr || {}; Skill.pts = o.pt || 0; Skill.ship = o.sh || 0; Skill.autoFlare = !!o.af; Skill.topDown = !!o.td; Skill.twin = !!o.tw; twinApply();
   Upg.n = o.un || {}; Upg.picks = o.up || 0; Upg.history.length = 0; (o.uh || []).forEach(function (x) { Upg.history.push(x); });
   Upg.lives = o.ul || 0; Upg.second = o.us || 0; Upg.shieldHp = o.ush || 0;
   for (let i = 0; i < un('ally'); i++) upgSpawnAlly();
@@ -10538,20 +10570,24 @@ function heliSpecial(a, C, d, see, dt) {
   if (a.bombPh > 0) {
     const R = C.bombR;
     a.ringT -= dt;
-    if (a.ringT <= 0) { a.ringT = 0.4; ringOn(a.bombX, a.bombZ, R * 0.92, R, 0.4, 0.85, 0.35, ZONE_RED); }
+    if (a.ringT <= 0) {
+      a.ringT = 0.4; ringOn(a.bombX, a.bombZ, R * 0.92, R, 0.4, 0.85, 0.35, ZONE_RED);
+      ringOn(a.bombX, a.bombZ, R * C.bombHalo * 0.97, R * C.bombHalo, 0.4, 0.5, 0.38, ZONE_HALO);     // 바깥 둘레: 여기까지는 약한 피해
+    }
     a.bombW -= dt;
     if (a.bombPh === 1 && a.bombW <= 0) {
       const T = C.bombFlight, g = 22, n = C.bombN;
       for (let k = 0; k < n; k++) {
         const q = k * 2.4 + a.bombX, r = Math.sqrt((k + 0.5) / n) * (R - 6), tx = a.bombX + Math.cos(q) * r, tz = a.bombZ + Math.sin(q) * r;    // 원 전체에 고르게
         const T2 = T * rr(0.92, 1.08), ox = a.x + rr(-1.5, 1.5), oy = a.y - 1.2, oz = a.z + rr(-1.5, 1.5);
-        shellSpawn(ox, oy, oz, (tx - ox) / T2, (0.4 - oy + 0.5 * g * T2 * T2) / T2, (tz - oz) / T2, g, 1, 0, 0, 1, 1.6);     // 폭탄 자체는 피해 0 (연출)
+        const bs = shellSpawn(ox, oy, oz, (tx - ox) / T2, (0.4 - oy + 0.5 * g * T2 * T2) / T2, (tz - oz) / T2, g, 1, 0, 0, 1, 2.0);     // 폭탄 자체는 피해 0 (연출)
+        if (bs) { bs.bomb = true; bs.mesh.geometry = bombGeo; bs.mesh.material = bombMat; }
       }
       fireSys.spawn(a.x, a.y - 1.2, a.z, 0, 0, 0, 0.1, 2, 4, 11, 7, 3, 1, 0, 0, 0, 0, 0.5, -100);
       Sound.playAt('missile', a.x, a.z, 0.6, 1.1);
       a.bombPh = 2; a.bombI = T; a.bombW = T * 1.1 + 0.3;
     } else if (a.bombPh === 2) {
-      if (a.bombI > 0) { a.bombI -= dt; if (a.bombI <= 0) { zoneHit(a.bombX, a.bombZ, R, C.bombZone * a.dmgMul, 'bomb'); addTraumaAt(a.bombX, a.bombZ, 0.4); } }
+      if (a.bombI > 0) { a.bombI -= dt; if (a.bombI <= 0) { zoneHit(a.bombX, a.bombZ, R, C.bombZone * a.dmgMul, 'bomb', C.bombHalo, C.bombHaloMul); addTraumaAt(a.bombX, a.bombZ, 0.4); } }
       if (a.bombW <= 0) a.bombPh = 0;
     }
     return;
@@ -12437,10 +12473,13 @@ function playerWeapons(dt) {
           tx = camera.position.x + Aim.dx * 250; ty = camera.position.y + Aim.dy * 250; tz = camera.position.z + Aim.dz * 250;
         }
       }
+      const TW = Skill.twin ? CONFIG.skills.twin : null;
+      if (TW) { twinFlip = -twinFlip; mgSide = twinFlip * TW.side; }                   // 쌍열 기관총: 왼쪽·오른쪽 총구가 번갈아 쏜다 (두 줄)
       for (let ln = 0; ln <= un('lines'); ln++) {           // 강화 카드 '기관총 두 줄': 한 줄 더 (데미지는 줄어듦)
-        const j = ln ? 1.4 : 0, gd = G.damage * (ln ? CONFIG.cards.v.lineMul : 1);
+        const j = ln ? 1.4 : 0, gd = G.damage * (ln ? CONFIG.cards.v.lineMul : 1) * (TW ? TW.dmg : 1);
         mgShot(P, lt, tx + rr(-j, j), ty, tz + rr(-j, j), gd, j);
       }
+      mgSide = 0;
       Sound.play('mg', 0.42, rr(0.94, 1.08), 0);
       Cam.trauma = Math.min(1, Cam.trauma + G.shake * (Cam.fpE > 0.5 ? 0.2 : 1));   // 1인칭은 흔들림을 크게 줄인다
     }
@@ -12485,6 +12524,14 @@ function playerWeapons(dt) {
 }
 
 
+// 쌍열 기관총이 이번 발을 내보내는 쪽(좌우 m). 0이면 가운데
+let mgSide = 0, twinFlip = 1;
+// 쌍열 기관총을 샀는지에 맞춰 둘째 총을 보이거나 숨기고, 두 총을 좌우로 벌려 놓는다
+function twinApply() {
+  const P = player; if (!P || !P.mgMesh2) return;
+  const on = !!Skill.twin, s = CONFIG.skills.twin.side;
+  P.mgMesh.position.x = on ? -s : 0; P.mgMesh2.position.x = on ? s : 0; P.mgMesh2.visible = on && P.cabin.visible;
+}
 // 기관총 한 발: 락온이면 명중률만큼 따라가는 탄, 사격 컴퓨터 표적이 있으면 예측 지점으로, 아니면 조준한 곳으로
 function mgShot(P, lt, tx, ty, tz, dmg, j) {
   const G = CONFIG.mg;
@@ -12494,13 +12541,13 @@ function mgShot(P, lt, tx, ty, tz, dmg, j) {
     // 락온 상태: 명중 확률만큼은 표적을 따라가는 탄, 나머지는 리드 지점에서 조금 빗나가게
     const life = (Math.max(G.range, Math.hypot(lt.x - P.x, lt.z - P.z) + 60)) / G.speed;     // 락온 거리까지 닿도록
     if (rnd() < CONFIG.lock.hitChance) fireMG(P, tx, ty, tz, G.speed, 0, dmg, 0, life, lt);
-    else { const a = rnd() * TAU, r = rr(3, 5); fireMG(P, tx + Math.cos(a) * r, ty + rr(-1, 2), tz + Math.sin(a) * r, G.speed, G.spread, dmg, 0, G.range / G.speed, null); }
+    else { const a = rnd() * TAU, r = rr(G.missR[0], G.missR[1]); fireMG(P, tx + Math.cos(a) * r, ty + rr(-1, 2), tz + Math.sin(a) * r, G.speed, G.spread, dmg, 0, G.range / G.speed, null); }
   } else if (ft) {
     // 사격 컴퓨터: 조준점 아래의 배가 갈 자리를 계산해서 쏜다. 명중 확률만큼은 탄이 그 배를 따라가 맞고, 나머지는 조금 빗나간다
     predictBoat(ft, _v2.x, _v2.z, G.speed, 1, 0); Pred.x += rr(-j, j); Pred.z += rr(-j, j);
     const life = (Math.max(G.range, Math.hypot(ft.x - P.x, ft.z - P.z) + 60)) / G.speed;
     if (rnd() < CONFIG.fcs.hitChance) fireMG(P, Pred.x, ft.y + 1, Pred.z, G.speed, 0, dmg, 0, life, ft);
-    else { const a = rnd() * TAU, r = rr(3, 5); fireMG(P, Pred.x + Math.cos(a) * r, ft.y + 1 + rr(-1, 2), Pred.z + Math.sin(a) * r, G.speed, G.spread, dmg, 0, life, null); }
+    else { const a = rnd() * TAU, r = rr(G.missR[0], G.missR[1]); fireMG(P, Pred.x + Math.cos(a) * r, ft.y + 1 + rr(-1, 2), Pred.z + Math.sin(a) * r, G.speed, G.spread, dmg, 0, life, null); }
   } else fireMG(P, tx, ty, tz, G.speed, G.spread, dmg, 0, G.range / G.speed, null);
 }
 
@@ -12788,7 +12835,7 @@ function updateCamera(dt) {
   // 1인칭에서는 시야를 가리는 조종실과 지붕 위 장비를 숨기고 뱃머리와 포신만 남긴다
   Cam.fpE = e;                                        // 1인칭 정도(0~1): 기관총 효과를 줄이는 데 쓴다
   const show = !(e > 0.5 && P.alive);
-  if (P.cabin.visible !== show) { P.cabin.visible = show; P.mgMesh.visible = show; if (P.radar) P.radar.visible = show; }   // 뒤 마스트 회전 레이더도 함께 숨긴다
+  if (P.cabin.visible !== show) { P.cabin.visible = show; P.mgMesh.visible = show; if (P.mgMesh2) P.mgMesh2.visible = show && Skill.twin; if (P.radar) P.radar.visible = show; }   // 뒤 마스트 회전 레이더도 함께 숨긴다
   if (P.launcher && P.launcher.visible !== show) P.launcher.visible = show;   // 격납고 지붕 위 발사대: 1인칭으로 뒤를 볼 때 시야를 가린다 (따로 확인해 새 게임에서도 어긋나지 않게)
 }
 
@@ -12804,7 +12851,7 @@ function beginGame(cont) {
   skillReset(); upgReset();
   if (!cont) Skill.pts = lvStartPts();                 // 레벨 보상: 판 시작 포인트
   Game.cardT = 0; closeCards(true);
-  player.reset(0, 0, START_HEADING, simTime);
+  player.reset(0, 0, START_HEADING, simTime); twinApply();
   kills = 0; round = 0; roundState = 0; mgTimer = 0; cannonT = 0;
   Game.smokes = 0; Game.paintRun = 0; Game.boost = CONFIG.boost.max; Game.bonus = 0; Game.missiles = 0; Game.flares = CONFIG.flare.start; Game.flareT = 0; Game.kSteer = 0; Game.skipped.length = 0; Game.skipArmT = 0; Game.skipBtnArm = false; Game.boostOn = false; Game.boostIdle = 9; Game.pendingResume = false;
   Cam.yaw = START_HEADING; Cam.pitch = CONFIG.camera.pitch; Cam.view = Setg.v; viewBtnText(); Cam.blend = 0; Cam.trauma = 0; Cam.idleT = 0; Cam.follow = 0;

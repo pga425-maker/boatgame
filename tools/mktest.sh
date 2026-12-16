@@ -20,6 +20,8 @@ boot();
 s=s.replace("  if (Game.state !== 'pause' && Game.state !== 'cards') {", "  if (Game.state !== 'pause' && Game.state !== 'cards' && !window.__hold) {")
 assert "window.__hold" in s
 assert s.count("boot();\n})();")==1
+s=s.replace("function bulletSpawn(x, y, z, vx, vy, vz, life, dmg, owner, tgt) {\n","function bulletSpawn(x, y, z, vx, vy, vz, life, dmg, owner, tgt) {\n  if (window.__bspy) window.__bspy(x, y, z, vx, vy, vz, dmg, owner);\n")
+assert "__bspy" in s
 s=s.replace("boot();\n})();",hook)
 open('tools/test.html','w',encoding='utf-8').write(s)
 PY

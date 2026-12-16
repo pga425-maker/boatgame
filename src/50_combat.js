@@ -10,13 +10,26 @@ let MIS_AUTO = false;                                     // 강화 카드가 �
 let DSRC = 'item';                                         // 테스트 기록용: 지금 들어가는 피해의 출처
 
 /* ---------- 포탄: 포물선으로 날아가 물이나 보트에 맞으면 터진다 ---------- */
-const SHELL_MAX = 36;
+const SHELL_MAX = 48;
 const shells = [];
-let shellMatP = null, shellMatE = null;
+let shellMatP = null, shellMatE = null, shellGeo = null, bombGeo = null, bombMat = null;
+// 폭탄 모양: 굵은 물방울 몸통 + 십자 꼬리날개 (z축이 앞)
+function makeBombGeo() {
+  const pts = [[0, 0.62], [0.1, 0.57], [0.2, 0.44], [0.26, 0.2], [0.27, -0.05], [0.23, -0.3], [0.13, -0.46], [0.08, -0.52], [0, -0.52]].map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+  const parts = [new THREE.LatheGeometry(pts, 10)];
+  parts[0].rotateX(Math.PI / 2);
+  for (let i = 0; i < 2; i++) { const f = new THREE.BoxGeometry(i ? 0.03 : 0.66, i ? 0.66 : 0.03, 0.26); f.translate(0, 0, -0.5); parts.push(f); }
+  let n = 0; const flat = parts.map(function (g) { const q = g.index ? g.toNonIndexed() : g; n += q.attributes.position.count; return q; });
+  const pos = new Float32Array(n * 3); let o = 0;
+  for (const g of flat) { pos.set(g.attributes.position.array, o); o += g.attributes.position.array.length; }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  return out;
+}
 
 function initShells() {
   const geo = new THREE.SphereGeometry(0.16, 8, 6);
   geo.scale(1, 1, 2.8);
+  shellGeo = geo; bombGeo = makeBombGeo(); bombMat = new THREE.MeshBasicMaterial({ color: sRGB(0x4b5238) });
   // 탄두는 어두운 금속색 (빛은 꽁무니 예광제가 낸다)
   shellMatP = new THREE.MeshBasicMaterial({ color: sRGB(0x3b3f43) });
   shellMatE = new THREE.MeshBasicMaterial({ color: sRGB(0x3b3f43) });
@@ -25,7 +38,7 @@ function initShells() {
     const mesh = new THREE.Mesh(geo, shellMatP);
     mesh.visible = false;
     scene.add(mesh);
-    shells.push({ on: false, near: null, homing: null, tx: 0, tz: 0, mesh: mesh, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, owner: 0, dmg: 0, splash: 0, radius: 0, scale: 1, life: 0, trail: 0, sx: 0, sz: 0 });
+    shells.push({ on: false, near: null, homing: null, tx: 0, tz: 0, mesh: mesh, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, owner: 0, dmg: 0, splash: 0, radius: 0, scale: 1, life: 0, trail: 0, sx: 0, sz: 0, bomb: false });
   }
 }
 
@@ -36,6 +49,7 @@ function shellSpawn(x, y, z, vx, vy, vz, g, owner, dmg, splash, radius, scale) {
     s.on = true; s.x = x; s.y = y; s.z = z; s.vx = vx; s.vy = vy; s.vz = vz; s.g = g; s.owner = owner;
     s.dmg = dmg; s.splash = splash; s.radius = radius; s.scale = scale; s.life = 9; s.trail = 0; s.sx = x; s.sz = z; s.near = null; s.tx = x; s.tz = z; s.homing = null;
     s.mesh.material = owner === 0 ? shellMatP : shellMatE;
+    s.bomb = false; if (s.mesh.geometry !== shellGeo) s.mesh.geometry = shellGeo;
     s.mesh.scale.setScalar(scale);
     s.mesh.position.set(x, y, z);
     s.mesh.visible = true;
@@ -65,6 +79,9 @@ function shellImpact(s, x, y, z, boat, t) {
     Sound.playAt('explosion', x, z, 0.8, rr(1.0, 1.25));
     if (fromPlayer) upgShellHit(s, boat, x, z);
     if (s.dmg > 0 || fromPlayer) damageBoat(boat, s.dmg, s.sx, s.sz, fromPlayer);     // 피해 0인 연출용 포탄(구역 공격)은 맞아도 피해를 주지 않는다
+  } else if (s.bomb) {
+    fxWaterColumn(x, z, 1.3, t); fxExplosion(x, y + 0.8, z, 0.55);
+    Sound.playAt('explosion', x, z, 0.7, rr(1.1, 1.4));
   } else {
     fxWaterColumn(x, z, s.scale, t);
     Sound.playAt('splashBig', x, z, 1.0, rr(0.9, 1.1));
@@ -198,6 +215,7 @@ function fireCannon(b, tx, tz, speed, g, dmg, splash, radius, owner, recoil, sca
 function fireMG(b, tx, ty, tz, speed, spread, dmg, owner, life, tgt) {
   b.mgMuzzle.getWorldPosition(_v1);
   let dx = tx - _v1.x, dy = ty - _v1.y, dz = tz - _v1.z;
+  if (mgSide && b === player) { const hl = Math.hypot(dx, dz) || 1; _v1.x += dz / hl * mgSide; _v1.z -= dx / hl * mgSide; }     // 쌍열 기관총: 조준 방향과 나란히 좌우로 벌어진 총구
   let d = Math.sqrt(dx * dx + dy * dy + dz * dz);
   if (d < 1e-3) return;
   dx /= d; dy /= d; dz /= d;
@@ -1458,11 +1476,17 @@ function bossKindAt(n) {
 
 // 전함 주포: 떨어질 자리를 붉은 원으로 salvoWarn초 동안 알린 뒤 포탑 둘에서 3발씩 쏜다
 // 붉은 원 구역 공격: 원(중심 cx,cz 반지름 R) 안에 내 배가 있으면 포탄이 어디 떨어지든 반드시 dmg를 입는다
-function zoneHit(cx, cz, R, dmg, src) {
+// halo(원 반지름의 몇 배까지) · haloMul(원 가장자리에서의 비율)을 주면, 원 밖 그 거리까지는 멀수록 약해지는 피해를 준다
+function zoneHit(cx, cz, R, dmg, src, halo, haloMul) {
   const P = player;
-  if (!P.alive || Math.hypot(P.x - cx, P.z - cz) > R) return false;
-  DSRC = src; damageBoat(P, dmg, cx, cz, false); DSRC = 'item';
-  return true;
+  if (!P.alive) return false;
+  const d = Math.hypot(P.x - cx, P.z - cz);
+  if (d <= R) { DSRC = src; damageBoat(P, dmg, cx, cz, false); DSRC = 'item'; return true; }
+  if (halo > 1 && d < R * halo) {
+    DSRC = src; damageBoat(P, dmg * haloMul * (1 - (d - R) / (R * (halo - 1))), cx, cz, false); DSRC = 'item';
+    return true;
+  }
+  return false;
 }
 function battleshipSalvo(b, d, dt) {
   const A = b.ai, S = b.S, P = player;
