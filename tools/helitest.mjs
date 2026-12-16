@@ -72,11 +72,11 @@ const R = await page.evaluate(([OLD, MOVE]) => {
     // 3) 폭격 원 반지름 (헬기·전함)
     const H = d.CONFIG.air.heli, B = d.CONFIG.enemy.battleship;
     out.ringR = { heli: H.bombR, battleship: B.salvoR, emp: H.empR };
-    if (H.bombR < 54 || B.salvoR < 48) fail.push('ring not wide ' + JSON.stringify(out.ringR));
+    if (H.bombR < 70 || H.empR < 38 || B.salvoR < 48) fail.push('ring not wide ' + JSON.stringify(out.ringR));
     // 3-b) 붉은 원 구역 피해: 원 안이면 무조건 피해, 밖이면 0 (원 가장자리 안쪽 3m / 바깥 3m)
-    function zone(label, setup, src) {
+    function zone(label, setup, src, offs) {
       const res = {};
-      for (const off of [0, 0.5 * 1, 0.95, 1.06]) {
+      for (const off of offs || [0, 0.5 * 1, 0.95, 1.06]) {
         reset(); const a = heli(300); a.spT = 99; d.Upg.hurt = {}; setup(a, off, res);
         for (let i = 0; i < 6 * 60; i++) step(null, true);
         res['x' + off] = Math.round(d.Upg.hurt[src] || 0);
@@ -84,9 +84,10 @@ const R = await page.evaluate(([OLD, MOVE]) => {
       return res;
     }
     // 헬기 폭격: 원 중심에서 R*off 만큼 떨어진 곳에 내가 서 있다
-    out.zoneBomb = zone('bomb', (a, off) => { const R = H.bombR; a.bombPh = 1; a.bombW = 0.05; a.bombX = P.x + R * off; a.bombZ = P.z; a.ringT = 9; }, 'bomb');
+    out.zoneBomb = zone('bomb', (a, off) => { const R = H.bombR; a.bombPh = 1; a.bombW = 0.05; a.bombX = P.x + R * off; a.bombZ = P.z; a.ringT = 9; }, 'bomb', [0, 0.5, 0.95, 1.2, 1.45, 1.6]);
     for (const k of ['x0', 'x0.5', 'x0.95']) if (!(out.zoneBomb[k] > 0)) fail.push('bomb zone no damage inside ' + k + ' ' + JSON.stringify(out.zoneBomb));
-    if (out.zoneBomb['x1.06'] !== 0) fail.push('bomb zone damage outside ' + JSON.stringify(out.zoneBomb));
+    // 원 밖 가장자리(halo): 약하지만 피해가 있고, 멀수록 약해지고, halo 반지름 밖에서는 0
+    { const Z = out.zoneBomb; if (!(Z['x1.2'] > 0 && Z['x1.2'] < Z['x0.95'] && Z['x1.45'] <= Z['x1.2'])) fail.push('bomb halo shape ' + JSON.stringify(Z)); if (Z['x1.6'] !== 0) fail.push('bomb damage beyond halo ' + JSON.stringify(Z)); }
     // 전함 주포 일제 사격
     {
       const res = {};

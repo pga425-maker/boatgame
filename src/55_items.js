@@ -10,7 +10,7 @@ const crates = [];               // 바다에 떠 있는 보급 상자
 const iproj = [];                // 아이템 발사체 (운반탄, 자탄, 포격탄, 어뢰)
 const mineList = [];             // 깔아 둔 기뢰
 const rings = [];                // 바다 위 표시 고리 (포격 구역, 핵 착탄 지점, 충격파)
-const IP_MAX = 96, MINE_MAX = 40, RING_MAX = 8, CRATE_MAX = 8;
+const IP_MAX = 96, MINE_MAX = 40, RING_MAX = 12, CRATE_MAX = 8;
 const bombers = [];              // 지원 온 B-2 폭격기
 let nukeGlow = 0;                // 핵폭탄 자리 초록 바다 세기
 let empTagEl = null, empTagTxt = '';
@@ -132,13 +132,13 @@ function ringOn(x, z, r0, r1, T, a0, a1, col) {
     r.mesh.material.color.copy(col); r.mesh.visible = true;
     // 위험 구역은 밝은 바다 위에서도 빨갛게: 더하기 합성은 분홍·흰색으로 바래므로 덮어 그리고 진하게
     const zone = col === ZONE_RED;
-    r.mesh.material.blending = zone ? THREE.NormalBlending : THREE.AdditiveBlending;
+    r.mesh.material.blending = (zone || col === ZONE_HALO) ? THREE.NormalBlending : THREE.AdditiveBlending;     // 바깥 둘레(ZONE_HALO)도 덮어 그려서 주황색이 바래지 않게
     if (zone) { r.a0 = Math.min(1, a0 + 0.15); r.a1 = Math.max(a1, 0.7); }
     return r;
   }
   return null;
 }
-const ZONE_RED = new THREE.Color(1.2, 0.25, 0.15), RING_CYAN = new THREE.Color(0.3, 1.2, 1.6), RING_WHITE = new THREE.Color(1.6, 1.5, 1.3);
+const ZONE_HALO = new THREE.Color(1.3, 0.6, 0.15), ZONE_RED = new THREE.Color(1.2, 0.25, 0.15), RING_CYAN = new THREE.Color(0.3, 1.2, 1.6), RING_WHITE = new THREE.Color(1.6, 1.5, 1.3);
 
 function projSpawn(kind) {
   for (let i = 0; i < IP_MAX; i++) {

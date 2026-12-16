@@ -527,10 +527,13 @@ function playerWeapons(dt) {
           tx = camera.position.x + Aim.dx * 250; ty = camera.position.y + Aim.dy * 250; tz = camera.position.z + Aim.dz * 250;
         }
       }
+      const TW = Skill.twin ? CONFIG.skills.twin : null;
+      if (TW) { twinFlip = -twinFlip; mgSide = twinFlip * TW.side; }                   // 쌍열 기관총: 왼쪽·오른쪽 총구가 번갈아 쏜다 (두 줄)
       for (let ln = 0; ln <= un('lines'); ln++) {           // 강화 카드 '기관총 두 줄': 한 줄 더 (데미지는 줄어듦)
-        const j = ln ? 1.4 : 0, gd = G.damage * (ln ? CONFIG.cards.v.lineMul : 1);
+        const j = ln ? 1.4 : 0, gd = G.damage * (ln ? CONFIG.cards.v.lineMul : 1) * (TW ? TW.dmg : 1);
         mgShot(P, lt, tx + rr(-j, j), ty, tz + rr(-j, j), gd, j);
       }
+      mgSide = 0;
       Sound.play('mg', 0.42, rr(0.94, 1.08), 0);
       Cam.trauma = Math.min(1, Cam.trauma + G.shake * (Cam.fpE > 0.5 ? 0.2 : 1));   // 1인칭은 흔들림을 크게 줄인다
     }
@@ -575,6 +578,14 @@ function playerWeapons(dt) {
 }
 
 
+// 쌍열 기관총이 이번 발을 내보내는 쪽(좌우 m). 0이면 가운데
+let mgSide = 0, twinFlip = 1;
+// 쌍열 기관총을 샀는지에 맞춰 둘째 총을 보이거나 숨기고, 두 총을 좌우로 벌려 놓는다
+function twinApply() {
+  const P = player; if (!P || !P.mgMesh2) return;
+  const on = !!Skill.twin, s = CONFIG.skills.twin.side;
+  P.mgMesh.position.x = on ? -s : 0; P.mgMesh2.position.x = on ? s : 0; P.mgMesh2.visible = on && P.cabin.visible;
+}
 // 기관총 한 발: 락온이면 명중률만큼 따라가는 탄, 사격 컴퓨터 표적이 있으면 예측 지점으로, 아니면 조준한 곳으로
 function mgShot(P, lt, tx, ty, tz, dmg, j) {
   const G = CONFIG.mg;
@@ -584,13 +595,13 @@ function mgShot(P, lt, tx, ty, tz, dmg, j) {
     // 락온 상태: 명중 확률만큼은 표적을 따라가는 탄, 나머지는 리드 지점에서 조금 빗나가게
     const life = (Math.max(G.range, Math.hypot(lt.x - P.x, lt.z - P.z) + 60)) / G.speed;     // 락온 거리까지 닿도록
     if (rnd() < CONFIG.lock.hitChance) fireMG(P, tx, ty, tz, G.speed, 0, dmg, 0, life, lt);
-    else { const a = rnd() * TAU, r = rr(3, 5); fireMG(P, tx + Math.cos(a) * r, ty + rr(-1, 2), tz + Math.sin(a) * r, G.speed, G.spread, dmg, 0, G.range / G.speed, null); }
+    else { const a = rnd() * TAU, r = rr(G.missR[0], G.missR[1]); fireMG(P, tx + Math.cos(a) * r, ty + rr(-1, 2), tz + Math.sin(a) * r, G.speed, G.spread, dmg, 0, G.range / G.speed, null); }
   } else if (ft) {
     // 사격 컴퓨터: 조준점 아래의 배가 갈 자리를 계산해서 쏜다. 명중 확률만큼은 탄이 그 배를 따라가 맞고, 나머지는 조금 빗나간다
     predictBoat(ft, _v2.x, _v2.z, G.speed, 1, 0); Pred.x += rr(-j, j); Pred.z += rr(-j, j);
     const life = (Math.max(G.range, Math.hypot(ft.x - P.x, ft.z - P.z) + 60)) / G.speed;
     if (rnd() < CONFIG.fcs.hitChance) fireMG(P, Pred.x, ft.y + 1, Pred.z, G.speed, 0, dmg, 0, life, ft);
-    else { const a = rnd() * TAU, r = rr(3, 5); fireMG(P, Pred.x + Math.cos(a) * r, ft.y + 1 + rr(-1, 2), Pred.z + Math.sin(a) * r, G.speed, G.spread, dmg, 0, life, null); }
+    else { const a = rnd() * TAU, r = rr(G.missR[0], G.missR[1]); fireMG(P, Pred.x + Math.cos(a) * r, ft.y + 1 + rr(-1, 2), Pred.z + Math.sin(a) * r, G.speed, G.spread, dmg, 0, life, null); }
   } else fireMG(P, tx, ty, tz, G.speed, G.spread, dmg, 0, G.range / G.speed, null);
 }
 
@@ -878,7 +889,7 @@ function updateCamera(dt) {
   // 1인칭에서는 시야를 가리는 조종실과 지붕 위 장비를 숨기고 뱃머리와 포신만 남긴다
   Cam.fpE = e;                                        // 1인칭 정도(0~1): 기관총 효과를 줄이는 데 쓴다
   const show = !(e > 0.5 && P.alive);
-  if (P.cabin.visible !== show) { P.cabin.visible = show; P.mgMesh.visible = show; if (P.radar) P.radar.visible = show; }   // 뒤 마스트 회전 레이더도 함께 숨긴다
+  if (P.cabin.visible !== show) { P.cabin.visible = show; P.mgMesh.visible = show; if (P.mgMesh2) P.mgMesh2.visible = show && Skill.twin; if (P.radar) P.radar.visible = show; }   // 뒤 마스트 회전 레이더도 함께 숨긴다
   if (P.launcher && P.launcher.visible !== show) P.launcher.visible = show;   // 격납고 지붕 위 발사대: 1인칭으로 뒤를 볼 때 시야를 가린다 (따로 확인해 새 게임에서도 어긋나지 않게)
 }
 
@@ -894,7 +905,7 @@ function beginGame(cont) {
   skillReset(); upgReset();
   if (!cont) Skill.pts = lvStartPts();                 // 레벨 보상: 판 시작 포인트
   Game.cardT = 0; closeCards(true);
-  player.reset(0, 0, START_HEADING, simTime);
+  player.reset(0, 0, START_HEADING, simTime); twinApply();
   kills = 0; round = 0; roundState = 0; mgTimer = 0; cannonT = 0;
   Game.smokes = 0; Game.paintRun = 0; Game.boost = CONFIG.boost.max; Game.bonus = 0; Game.missiles = 0; Game.flares = CONFIG.flare.start; Game.flareT = 0; Game.kSteer = 0; Game.skipped.length = 0; Game.skipArmT = 0; Game.skipBtnArm = false; Game.boostOn = false; Game.boostIdle = 9; Game.pendingResume = false;
   Cam.yaw = START_HEADING; Cam.pitch = CONFIG.camera.pitch; Cam.view = Setg.v; viewBtnText(); Cam.blend = 0; Cam.trauma = 0; Cam.idleT = 0; Cam.follow = 0;

@@ -275,6 +275,7 @@ const CONFIG = {
     perKill: 8, perBoss: 30,
     // 배 강화: 한 번에 cost점, 성공하면 기관총 데미지·최대 체력·미사일 데미지가 각각 per씩. rates[n]이 n+1강 성공 확률 (실패하면 포인트만 잃는다)
     // 끝없이 강화: rates[n]이 n+1강 확률, 그 뒤로는 after에서 1강마다 step씩 내려가고 min 밑으로는 안 내려간다
+    twin: { dmg: 1.6, side: 0.36 },    // 쌍열 기관총: 한 발 데미지 배율, 좌우 총구 간격(m). 연사 속도는 그대로 (번갈아 쏜다)
     ship: { cost: 10, per: 0.03, rates: [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55], after: 0.5, step: 0.02, min: 0.2 },
     // 포인트 상점
     shop: [
@@ -290,7 +291,8 @@ const CONFIG = {
       { id: 'smoke1', name: '연막탄 1발', cost: 15, smoke: 1 },
       { id: 'smoke5', name: '연막탄 5발', cost: 60, smoke: 5 },
       { id: 'autoflare', name: '자동 플레어', cost: 60, perm: true },
-      { id: 'topdown', name: '탑다운 미사일', cost: 70, perm: true }
+      { id: 'topdown', name: '탑다운 미사일', cost: 70, perm: true },
+      { id: 'twin', name: '쌍열 기관총', cost: 90, perm: true }
     ],
     trees: [
       { key: 'hull', name: '선체', color: '#3ee08a', nodes: [
@@ -360,7 +362,8 @@ const CONFIG = {
     damage: 3,            // 한 발 데미지
     armor: { fast: 1.0, misboat: 1.0, gunboat: 0.7, minelayer: 0.7, sub: 0.7, boss: 0.45, battleship: 0.3, carrier: 0.5, bigsub: 0.6 },   // 장갑: 배 종류별로 기관총 데미지가 들어가는 비율 (함포·미사일·아이템은 그대로)
     speed: 400,           // 탄속
-    spread: 0.014,        // 탄 퍼짐 (rad)
+    spread: 0.006,        // 탄 퍼짐 (rad)
+    missR: [1.5, 2.5],    // 락온·사격 컴퓨터로 쏠 때 빗나가는 탄이 표적에서 벗어나는 거리(m)
     range: 800,           // 사거리
     gravity: 0,           // 탄 낙차 (0 = 일직선으로 쭉 날아감)
     shake: 0.006          // 한 발마다 쌓이는 화면 흔들림 (연사해도 조준이 크게 떨리지 않게)
@@ -571,18 +574,18 @@ const CONFIG = {
   smoke: { per: 5, near: 300, dist: [300, 400], fan: 0.42, ring: 22, cloudR: 44, grow: 2.2, life: 22, height: 26, carveR: 10, carveT: 7, autoHp: 25, puffs: 34 },
   // 하늘의 적: 공격 헬기(기총·로켓)와 자폭 드론 떼. 레이더에는 세모로 보인다
   air: {
-    heli: { hp: 90, alt: [30, 42], speed: 40, orbit: [230, 360], mgDamage: 1.5, mgRate: 11, mgSpeed: 320, mgRange: 520, burst: [6, 10], burstPause: [1.3, 2.3],
+    heli: { hp: 90, alt: [30, 42], speed: 40, orbit: [230, 360], mgDamage: 1.5, mgRate: 14, mgSpeed: 320, mgRange: 560, burst: [11, 17], burstPause: [0.8, 1.5],
       rocketEvery: [8, 11], rockets: 4, rocketDmg: 9, rocketR: 10, rocketSpeed: 150, from: 5, every: 4, max: 3,
       // 헬기 전용 특수 공격: specEvery초마다 EMP → 폭격 → 유도 미사일 순으로 하나씩 돌아가며 한다
       specEvery: [12, 16],
       // EMP: lock초 동안 빨간 레이저로 비춘 뒤 붉은 원(반지름 empR)을 empWarn초 띄우고 터진다. 원 안에 있으면 empStun초 동안 엔진 정지·B-2류 아이템 사용 불가.
       //   섬·연막에 가리면 조준이 끊긴다. empLead: 내가 가는 쪽을 앞서 겨누는 정도
-      lock: 2.0, lockRange: [150, 600], empWarn: 2.0, empR: 30, empStun: 3.0, empLead: 0.5,
+      lock: 2.0, lockRange: [150, 600], empWarn: 2.0, empR: 40, empStun: 3.0, empLead: 0.5,
       // 유도 미사일: 조준 없이 바로 1발. 플레어로 떼어낸다
       hfRange: [150, 600], hfDmg: 25, hfRadius: 8, hfSpeed: 95, hfTurn: 1.0,
       // 폭격: 내 자리(앞서 겨눔 bombLead)에 붉은 원(반지름 bombR)을 bombWarn초 띄운 뒤, 원 안에 있으면 무조건 bombZone 피해.
-      //   폭탄 bombN발은 원 전체에 떨어지는 연출 (폭탄 자체는 피해가 없다)
-      bombWarn: 2.4, bombN: 12, bombR: 56, bombZone: 24, bombFlight: 2.2, bombLead: 0.5, bombRange: [120, 560],
+      //   폭탄 bombN발은 원 전체에 떨어지는 연출 (폭탄 자체는 피해가 없다). 원 밖 bombHalo배 반지름까지는 가장자리에서 멀수록 약해지는 피해 (원 가장자리에서 bombHaloMul배)
+      bombWarn: 2.4, bombN: 18, bombR: 76, bombHalo: 1.5, bombHaloMul: 0.4, bombZone: 24, bombFlight: 2.2, bombLead: 0.5, bombRange: [120, 560],
       // 회피: 내 미사일이 dodgeR m 안에 오면 dodgeP 확률로 옆으로 빠지며 섬광탄을 뿌려 미사일을 따돌린다
       dodgeP: 0.35, dodgeR: 70 },
     drone: { hp: 5, alt: [14, 24], speed: 44, diveSpeed: 64, diveR: 150, dmg: 13, r: 9, from: 4, size: [4, 11], decoyP: 0.65 }
