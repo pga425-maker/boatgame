@@ -16,7 +16,7 @@ const Sound = {
     }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    try { this.ctx = new AC(); } catch (err) { this.ctx = null; return; }
+    try { this.ctx = new AC(); } catch { this.ctx = null; return; }
     const ctx = this.ctx;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2;

@@ -7442,13 +7442,6 @@ function skillBuy(id) {
   upgApply();
   return true;
 }
-// 봇·시험용: 찍을 수 있는 가장 싼 단계 하나
-function skillAutoBuy() {
-  let best = null;
-  const all = skillNodes();
-  for (let i = 0; i < all.length; i++) { const [t, n] = all[i]; if (skillCanBuy(t, n) && (!best || n.cost < best.cost)) best = n; }
-  return best ? skillBuy(best.id) : false;
-}
 // 자동 수리 (선체)
 function skillUpdate(dt) {
   const r = skillSum('regen'), P = player;
@@ -9007,7 +9000,7 @@ const Sound = {
     }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    try { this.ctx = new AC(); } catch (err) { this.ctx = null; return; }
+    try { this.ctx = new AC(); } catch { this.ctx = null; return; }
     const ctx = this.ctx;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2;
@@ -11956,7 +11949,7 @@ function requestLock() {
   try {
     const p = c.requestPointerLock();
     if (p && typeof p.catch === 'function') p.catch(noop);   // 막힌 환경이면 조용히 커서 조준 방식으로 계속한다
-  } catch (err) { /* 위와 같음 */ }
+  } catch { /* 위와 같음 */ }
 }
 function noop() {}
 
@@ -12108,13 +12101,13 @@ function goLandscape() {
       if (p && typeof p.then === 'function') p.then(lockLandscape, noop);
       else lockLandscape();
     } else lockLandscape();
-  } catch (err) { /* 전체 화면이 막힌 환경 */ }
+  } catch { /* 전체 화면이 막힌 환경 */ }
 }
 function lockLandscape() {
   try {
     const o = screen.orientation;
     if (o && o.lock) { const p = o.lock('landscape'); if (p && typeof p.catch === 'function') p.catch(noop); }
-  } catch (err) { /* 방향 고정이 안 되는 환경 */ }
+  } catch { /* 방향 고정이 안 되는 환경 */ }
 }
 
 function selectDiff(k) {
@@ -13056,7 +13049,7 @@ function frame(now) {
 
 function boot() {
   try { initRenderer(); }
-  catch (err) {
+  catch {
     fatal('이 브라우저에서 WebGL을 시작할 수 없습니다. 하드웨어 가속이 켜져 있는지 확인해 주세요.');
     return;
   }

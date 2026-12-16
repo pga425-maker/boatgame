@@ -39,7 +39,7 @@ function requestLock() {
   try {
     const p = c.requestPointerLock();
     if (p && typeof p.catch === 'function') p.catch(noop);   // 막힌 환경이면 조용히 커서 조준 방식으로 계속한다
-  } catch (err) { /* 위와 같음 */ }
+  } catch { /* 위와 같음 */ }
 }
 function noop() {}
 
@@ -191,13 +191,13 @@ function goLandscape() {
       if (p && typeof p.then === 'function') p.then(lockLandscape, noop);
       else lockLandscape();
     } else lockLandscape();
-  } catch (err) { /* 전체 화면이 막힌 환경 */ }
+  } catch { /* 전체 화면이 막힌 환경 */ }
 }
 function lockLandscape() {
   try {
     const o = screen.orientation;
     if (o && o.lock) { const p = o.lock('landscape'); if (p && typeof p.catch === 'function') p.catch(noop); }
-  } catch (err) { /* 방향 고정이 안 되는 환경 */ }
+  } catch { /* 방향 고정이 안 되는 환경 */ }
 }
 
 function selectDiff(k) {
@@ -1139,7 +1139,7 @@ function frame(now) {
 
 function boot() {
   try { initRenderer(); }
-  catch (err) {
+  catch {
     fatal('이 브라우저에서 WebGL을 시작할 수 없습니다. 하드웨어 가속이 켜져 있는지 확인해 주세요.');
     return;
   }
