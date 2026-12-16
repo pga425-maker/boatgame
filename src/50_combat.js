@@ -173,7 +173,7 @@ function shellsUpdate(dt, t) {
     }
     if (s.y < wvMax() + 0.5) {
       const h = waveHeight(s.x, s.z, t);
-      if (s.y <= h) {
+      if (s.y <= h && !(s.owner === 0 && shellEarly(s))) {     // 내 포탄: 조준점에 닿기 전 파도 꼭대기는 그대로 뚫고 지나간다 (높이를 바꾸면 더 멀리 날아가 버린다)
         if (s.near && s.near.alive) { s.dmg *= CONFIG.cannon.fuseDamage; shellImpact(s, s.x, h + 0.5, s.z, s.near, t); }   // 선체 옆 물에 떨어짐
         else shellImpact(s, s.x, h, s.z, null, t);
         continue;
@@ -192,6 +192,12 @@ function shellsUpdate(dt, t) {
   }
 }
 
+// 내 포탄이 아직 조준점보다 waveSkip m 넘게 앞에 있는지 (쏜 자리에서 조준점까지의 거리로 잰다)
+function shellEarly(s) {
+  const ax = s.tx - s.sx, az = s.tz - s.sz, nx = s.x - s.sx, nz = s.z - s.sz;
+  return Math.sqrt(nx * nx + nz * nz) < Math.sqrt(ax * ax + az * az) - CONFIG.cannon.waveSkip;
+}
+
 // 포탄이 (tx, tz) 바다 지점에 떨어지도록 포물선을 계산해서 쏜다
 function fireCannon(b, tx, tz, speed, g, dmg, splash, radius, owner, recoil, scale, homing) {
   if (b.tpl.twin) { b.mzS = b.mzS === 1 ? -1 : 1; b.muzzle.position.x = b.tpl.twin * b.mzS; }     // 포신 두 개: 번갈아 쏜다
@@ -201,7 +207,8 @@ function fireCannon(b, tx, tz, speed, g, dmg, splash, radius, owner, recoil, sca
   const RL = b === player && skR('c12') ? CONFIG.skills.fx.rail : null;      // 스킬 '레일포': 빠르게 일직선으로
   if (RL) { speed *= RL.speed; g = 0; radius *= RL.blast; }
   const T = clamp(dist / speed, RL ? 0.05 : CONFIG.cannon.minFlight, 7);
-  const vx = dx / T, vz = dz / T, vy = RL ? (RL.aimY - my) / T : -my / T + 0.5 * g * T;
+  const hy = b === player && !RL ? waveHeight(tx, tz, simTime + T) : 0;     // 내 포탄: 떨어질 때 그 자리 파도 높이를 노린다 (골이면 넘어가지 않게)
+  const vx = dx / T, vz = dz / T, vy = RL ? (RL.aimY - my) / T : (hy - my) / T + 0.5 * g * T;
   const sh0 = shellSpawn(mx, my, mz, vx, vy, vz, g, owner, dmg, splash, radius, scale);
   if (sh0) { sh0.tx = tx; sh0.tz = tz; sh0.homing = homing || null; if (RL) { sh0.pierce = RL.pierce; sh0.life = CONFIG.cannon.maxRange * 1.3 / speed; } }     // 레일포: 사거리를 조금 넘으면 사라진다
   const sp = Math.sqrt(vx * vx + vy * vy + vz * vz);

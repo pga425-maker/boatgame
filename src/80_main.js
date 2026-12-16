@@ -615,7 +615,7 @@ function cannonShot(P, dmg, j, recoil) {
   const C = CONFIG.cannon;
   const lt = Lock.target;
   const gb = CONFIG.cards.v.guided * un('guided'), cap = CONFIG.cards.cap.acc || 1;   // 강화 카드 '유도 포탄'
-  if (lt && rnd() < Math.min(cap, CONFIG.lock.hitChance + gb)) fireCannon(P, Aim.seaX + rr(-j, j), Aim.seaZ + rr(-j, j), C.shellSpeed, C.gravity, dmg, dmg * C.splashK, C.radius, 0, recoil, 1.0, lt);
+  if (lt && (C.sure || rnd() < Math.min(cap, CONFIG.lock.hitChance + gb))) fireCannon(P, Aim.seaX + rr(-j, j), Aim.seaZ + rr(-j, j), C.shellSpeed, C.gravity, dmg, dmg * C.splashK, C.radius, 0, recoil, 1.0, lt);
   else if (lt) {
     // 빗나가는 포탄: 리드 지점 옆으로 비껴 떨어진다 (폭발 범위 피해는 들어갈 수 있다)
     const a = rnd() * TAU, r = rr(7, 10);
@@ -624,7 +624,7 @@ function cannonShot(P, dmg, j, recoil) {
     // 사격 컴퓨터: 포탄이 떨어질 때 배가 있을 자리로 쏜다. 명중 확률만큼은 포탄이 그 배를 따라가 맞고, 나머지는 옆으로 비껴 떨어진다
     const ft = Fcs.target;
     predictBoat(ft, P.x, P.z, C.shellSpeed, 1, C.minFlight); Pred.x += rr(-j, j); Pred.z += rr(-j, j);
-    if (rnd() < Math.min(cap, CONFIG.fcs.hitChance + gb)) fireCannon(P, Pred.x, Pred.z, C.shellSpeed, C.gravity, dmg, dmg * C.splashK, C.radius, 0, recoil, 1.0, ft);
+    if (C.sure || rnd() < Math.min(cap, CONFIG.fcs.hitChance + gb)) fireCannon(P, Pred.x, Pred.z, C.shellSpeed, C.gravity, dmg, dmg * C.splashK, C.radius, 0, recoil, 1.0, ft);
     else {
       // 빗나가는 포탄: 사격선의 왼쪽이나 오른쪽으로 배 길이보다 멀리 떨어진다 (앞뒤로 빗나가면 낮게 떨어지는 포물선 끝이 선체에 걸린다)
       const lx = Pred.x - P.x, lz = Pred.z - P.z, ll = Math.sqrt(lx * lx + lz * lz) || 1, side = rnd() < 0.5 ? 1 : -1, r = ft.M.L * 0.5 + rr(5, 8);
