@@ -47,13 +47,6 @@ function skillBuy(id) {
   upgApply();
   return true;
 }
-// 봇·시험용: 찍을 수 있는 가장 싼 단계 하나
-function skillAutoBuy() {
-  let best = null;
-  const all = skillNodes();
-  for (let i = 0; i < all.length; i++) { const [t, n] = all[i]; if (skillCanBuy(t, n) && (!best || n.cost < best.cost)) best = n; }
-  return best ? skillBuy(best.id) : false;
-}
 // 자동 수리 (선체)
 function skillUpdate(dt) {
   const r = skillSum('regen'), P = player;

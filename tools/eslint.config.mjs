@@ -24,7 +24,7 @@ export default [
       "valid-typeof": "error",
       "no-cond-assign": "error",
       "no-fallthrough": "warn",
-      "eqeqeq": ["warn", "always"]
+      "eqeqeq": ["warn", "always", { null: "ignore" }]
     }
   }
 ];
