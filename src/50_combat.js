@@ -49,7 +49,7 @@ function shellSpawn(x, y, z, vx, vy, vz, g, owner, dmg, splash, radius, scale) {
     s.on = true; s.x = x; s.y = y; s.z = z; s.vx = vx; s.vy = vy; s.vz = vz; s.g = g; s.owner = owner;
     s.dmg = dmg; s.splash = splash; s.radius = radius; s.scale = scale; s.life = 9; s.trail = 0; s.sx = x; s.sz = z; s.near = null; s.tx = x; s.tz = z; s.homing = null;
     s.mesh.material = owner === 0 ? shellMatP : shellMatE;
-    s.bomb = false; if (s.mesh.geometry !== shellGeo) s.mesh.geometry = shellGeo;
+    s.bomb = false; s.pierce = 0; s.lastHit = null; if (s.mesh.geometry !== shellGeo) s.mesh.geometry = shellGeo;
     s.mesh.scale.setScalar(scale);
     s.mesh.position.set(x, y, z);
     s.mesh.visible = true;
@@ -72,16 +72,16 @@ function shellImpact(s, x, y, z, boat, t) {
   s.on = false; s.mesh.visible = false;
   const fromPlayer = s.owner === 0;
   DSRC = 'cannon';
-  if (fromPlayer) { upgShellImpact(s, x, z); minesBlast(x, z, s.radius); }
+  if (fromPlayer) { upgShellImpact(s, x, z); minesBlast(x, z, s.radius); skillFireSpawn(x, z); }     // 스킬 '불바다 포탄'
   HM = fromPlayer;                                        // 내 함포탄은 전부 내가 직접 쏜 것
   if (boat) {
-    fxExplosion(x, y, z, 0.8 * s.scale);
+    fxExplosion(x, y, z, s.bomb ? 0.36 * s.scale : 0.8 * s.scale);
     Sound.playAt('explosion', x, z, 0.8, rr(1.0, 1.25));
     if (fromPlayer) upgShellHit(s, boat, x, z);
     if (s.dmg > 0 || fromPlayer) damageBoat(boat, s.dmg, s.sx, s.sz, fromPlayer);     // 피해 0인 연출용 포탄(구역 공격)은 맞아도 피해를 주지 않는다
   } else if (s.bomb) {
-    fxWaterColumn(x, z, 1.3, t); fxExplosion(x, y + 0.8, z, 0.55);
-    Sound.playAt('explosion', x, z, 0.7, rr(1.1, 1.4));
+    fxWaterColumn(x, z, Math.min(3, 0.65 * s.scale), t); fxExplosion(x, y + 0.8, z, 0.275 * s.scale);     // 크기(scale)에 맞춰 물기둥·폭발도 커진다
+    Sound.playAt('explosion', x, z, Math.min(1, 0.35 * s.scale), s.scale > 3 ? rr(0.7, 0.8) : rr(1.1, 1.4));
   } else {
     fxWaterColumn(x, z, s.scale, t);
     Sound.playAt('splashBig', x, z, 1.0, rr(0.9, 1.1));
@@ -131,14 +131,14 @@ function shellsUpdate(dt, t) {
     if (s.owner === 0) {
       for (let e = 0; e < enemies.length; e++) {
         const b = enemies[e];
-        if (!b.alive || b.submerged) continue;
-        th = segBoat(b, ox, oy, oz, s.x, s.y, s.z, 6, 0.3);
+        if (!b.alive || b.submerged || b === s.lastHit) continue;
+        th = segBoat(b, ox, oy, oz, s.x, s.y, s.z, 6, s.pierce ? CONFIG.skills.fx.rail.hitR : 0.3);     // 레일포 포탄은 맞는 판정이 넉넉하다
         if (th >= 0) { hitBoat = b; break; }
       }
       // 근접 신관: 선체 바로 옆 구역에 들어오면 기억해 두었다가, 직접 맞지 않고 그 구역을 벗어나거나
       // 물에 닿으면 그때 터진다. 그래서 직격할 포탄은 그대로 직격한다
       const fz = CONFIG.cannon.proximityFuse;
-      if (!hitBoat && fz > 0) {
+      if (!hitBoat && fz > 0 && !s.pierce) {     // 레일포는 근접 신관 없이 꿰뚫는다
         let inZone = null;
         for (let e = 0; e < enemies.length; e++) {
           const b = enemies[e];
@@ -166,7 +166,9 @@ function shellsUpdate(dt, t) {
     }
     if (hitBoat) {
       if (grazed) s.dmg *= CONFIG.cannon.fuseDamage;      // 스친 것은 직격보다 약하게
+      const keep = s.pierce > 1;                           // 레일포: 꿰뚫고 계속 날아간다
       shellImpact(s, ox + (s.x - ox) * th, oy + (s.y - oy) * th, oz + (s.z - oz) * th, hitBoat, t);
+      if (keep) { const L = 1 - CONFIG.skills.fx.rail.loss; s.on = true; s.mesh.visible = true; s.pierce--; s.dmg *= L; s.splash *= L; s.lastHit = hitBoat; s.homing = null; if (s.vy < 0) s.vy = 0; }     // 뚫은 뒤엔 그 높이로 곧게
       continue;
     }
     if (s.y < wvMax() + 0.5) {
@@ -196,10 +198,12 @@ function fireCannon(b, tx, tz, speed, g, dmg, splash, radius, owner, recoil, sca
   b.muzzle.getWorldPosition(_v1);
   const mx = _v1.x, my = _v1.y, mz = _v1.z;
   const dx = tx - mx, dz = tz - mz, dist = Math.sqrt(dx * dx + dz * dz) || 1;
-  const T = clamp(dist / speed, CONFIG.cannon.minFlight, 7);
-  const vx = dx / T, vz = dz / T, vy = -my / T + 0.5 * g * T;
+  const RL = b === player && skR('c12') ? CONFIG.skills.fx.rail : null;      // 스킬 '레일포': 빠르게 일직선으로
+  if (RL) { speed *= RL.speed; g = 0; radius *= RL.blast; }
+  const T = clamp(dist / speed, RL ? 0.05 : CONFIG.cannon.minFlight, 7);
+  const vx = dx / T, vz = dz / T, vy = RL ? (RL.aimY - my) / T : -my / T + 0.5 * g * T;
   const sh0 = shellSpawn(mx, my, mz, vx, vy, vz, g, owner, dmg, splash, radius, scale);
-  if (sh0) { sh0.tx = tx; sh0.tz = tz; sh0.homing = homing || null; }
+  if (sh0) { sh0.tx = tx; sh0.tz = tz; sh0.homing = homing || null; if (RL) { sh0.pierce = RL.pierce; sh0.life = CONFIG.cannon.maxRange * 1.3 / speed; } }     // 레일포: 사거리를 조금 넘으면 사라진다
   const sp = Math.sqrt(vx * vx + vy * vy + vz * vz);
   fxMuzzleCannon(mx, my, mz, vx / sp, vy / sp, vz / sp, scale);
   // 반동: 쏜 반대쪽으로 보트가 밀리고 선체가 출렁인다
@@ -253,7 +257,7 @@ function damageBoat(b, amount, sx, sz, fromPlayer) {
   if (b.kind === 'boss' && fromPlayer && DSRC !== 'mg') b.nonMg = true;      // 업적: 기관총만으로 기함
   else if (fromPlayer) { alertEnemy(b, true); if (HM) Hud.hit(false); upgDealt(amount); upgAfterHit(b); }
   if (b.kind === 'boss' && !b.enraged && !b.noRage && b.hp > 0 && b.hp < b.maxHp * CONFIG.enemy.boss.rage.at) bossEnrage(b);
-  if (b.hp <= 0) { if (b.isPlayer && upgSaveDeath(b)) return false; destroyBoat(b); return true; }
+  if (b.hp <= 0) { if (b.isPlayer && (skillSaveDeath(b) || upgSaveDeath(b))) return false; destroyBoat(b); return true; }     // 스킬 '기사회생'을 카드보다 먼저
   return false;
 }
 
@@ -368,7 +372,7 @@ function spawnMissile(owner, x, y, z, vx, vy, vz, target, willHit, dmg, splash, 
   let m = null;
   for (let i = 0; i < MIS_MAX; i++) if (!missiles[i].on) { m = missiles[i]; break; }
   if (!m) return null;
-  m.on = true; m.owner = owner; m.manual = false; m.flare = null; m.flareSet = null; m.decoy = false; m.flareTried = 0; m.top = 0; m.ign = false; m.dive = false; m.fast = false; m.puffT = 0; m.b1 = false; m.b2 = false; m.tilt = 0; m.age = 0; m.trail = 0; m.target = target; m.willHit = willHit; m.lost = false; m.hp = CONFIG.intercept.mgHits;
+  m.on = true; m.owner = owner; m.manual = false; m.flare = null; m.flareSet = null; m.decoy = false; m.flareTried = 0; m.top = 0; m.ign = false; m.dive = false; m.fast = false; m.puffT = 0; m.b1 = false; m.b2 = false; m.tilt = 0; m.age = 0; m.trail = 0; m.target = target; m.willHit = willHit; m.lost = false; m.hp = CONFIG.intercept.mgHits; m.child = false;
   m.loseT = willHit ? 1e9 : rr(0.5, 1.1);
   m.tx = target ? target.x : x; m.ty = 0.5; m.tz = target ? target.z : z;
   m.x = x; m.y = y; m.z = z; m.vx = vx; m.vy = vy; m.vz = vz;
@@ -658,6 +662,7 @@ function missileExplode(m, x, y, z, hit, t) {
       // 헬기 같은 하늘 적은 배 체력값(S.health)이 없어 이 식을 쓰면 NaN이 되므로 미사일 데미지를 그대로 준다
       if (Dk.misMob && !hit.isBoss && !hit.air && UB) dm = m.dmg / (UB.misdmg * (Dk.misDmg || 1)) * hit.S.health * waveHpMul(Dk.misMob) * Dk.hp;
       damageBoat(hit, dm, m.sx, m.sz, true); if (!hit.air) upgMissileHit(m, hit);
+      if (!m.child) skillSplit(x, Math.max(y, h), z, hit);     // 스킬 '분열 추적탄'
     }
     if (airs.length) airSplash(x, Math.max(y, h), z, m.radius, m.splash, true);
     for (let e = 0; e < enemies.length; e++) {
@@ -1021,7 +1026,7 @@ function subAI(b, dt) {
   if (b.z > lim2) mz -= (b.z - lim2) / 70; else if (b.z < -lim2) mz += (-lim2 - b.z) / 70;
   const diff = wrapAngle(Math.atan2(mx, mz) - b.heading);
   b.inSteer = clamp(diff * 2.0, -1, 1);
-  b.inThrottle = thr * (Math.abs(diff) > 1.4 ? 0.5 : 1) * (A.empT > 0 ? 0.4 : 1) * (b.slowT > 0 ? CONFIG.cards.v.shockMul : 1);
+  b.inThrottle = thr * (Math.abs(diff) > 1.4 ? 0.5 : 1) * (A.empT > 0 ? 0.4 : 1) * (b.slowT > 0 ? CONFIG.cards.v.shockMul : 1) * (b.oilT > simTime ? b.oilK : 1);     // 불바다 위에서는 느려진다
 }
 
 /* ---------- 기함 격노 ---------- */
@@ -1205,7 +1210,7 @@ function aiUpdate(b, dt) {
 
   const diff = wrapAngle(Math.atan2(mx, mz) - b.heading);
   b.inSteer = clamp(diff * 2.0, -1, 1);
-  b.inThrottle = thr * ((diff < 0 ? -diff : diff) > 1.4 ? 0.5 : 1) * (A.empT > 0 ? 0.4 : 1) * (b.slowT > 0 ? CONFIG.cards.v.shockMul : 1);
+  b.inThrottle = thr * ((diff < 0 ? -diff : diff) > 1.4 ? 0.5 : 1) * (A.empT > 0 ? 0.4 : 1) * (b.slowT > 0 ? CONFIG.cards.v.shockMul : 1) * (b.oilT > simTime ? b.oilK : 1);     // 불바다 위에서는 느려진다
 
   // 사격: 플레이어의 움직임을 어림해 앞을 겨누되, 오차와 탄 퍼짐을 줘서 일부러 완벽하지 않게 한다
   const FB = CONFIG.flare, blind = A.blindT > 0;                 // 플레어 섬광에 눈이 부신 적
@@ -1352,7 +1357,7 @@ function startRound(n) {
   round = n; roundState = 0;
   saveRun();                                        // 웨이브 시작마다 이어하기 저장·코드·기록 갱신
   upgWaveStart();
-  Game.waveHurt = false;
+  Game.waveHurt = false; SkFx.revUsed = false;     // 기사회생은 웨이브마다 다시
   achCheck();
   const spk = specialPick(n);
   specialStart(spk);

@@ -414,9 +414,9 @@ function heliSpecial(a, C, d, see, dt) {
     if (a.bombPh === 1 && a.bombW <= 0) {
       const T = C.bombFlight, g = 22, n = C.bombN;
       for (let k = 0; k < n; k++) {
-        const q = k * 2.4 + a.bombX, r = Math.sqrt((k + 0.5) / n) * (R - 6), tx = a.bombX + Math.cos(q) * r, tz = a.bombZ + Math.sin(q) * r;    // 원 전체에 고르게
-        const T2 = T * rr(0.92, 1.08), ox = a.x + rr(-1.5, 1.5), oy = a.y - 1.2, oz = a.z + rr(-1.5, 1.5);
-        const bs = shellSpawn(ox, oy, oz, (tx - ox) / T2, (0.4 - oy + 0.5 * g * T2 * T2) / T2, (tz - oz) / T2, g, 1, 0, 0, 1, 2.0);     // 폭탄 자체는 피해 0 (연출)
+        const q = k * 2.4 + a.bombX, r = n > 1 ? Math.sqrt((k + 0.5) / n) * (R - 6) : 0, tx = a.bombX + Math.cos(q) * r, tz = a.bombZ + Math.sin(q) * r;    // 1발이면 한가운데, 여러 발이면 원 전체에 고르게
+        const T2 = n > 1 ? T * rr(0.92, 1.08) : T, ox = a.x + (n > 1 ? rr(-1.5, 1.5) : 0), oy = a.y - 1.2, oz = a.z + (n > 1 ? rr(-1.5, 1.5) : 0);    // 1발이면 피해가 들어가는 순간에 맞춰 떨어진다
+        const bs = shellSpawn(ox, oy, oz, (tx - ox) / T2, (0.4 - oy + 0.5 * g * T2 * T2) / T2, (tz - oz) / T2, g, 1, 0, 0, 1, C.bombScale || 2.0);     // 폭탄 자체는 피해 0 (연출)
         if (bs) { bs.bomb = true; bs.mesh.geometry = bombGeo; bs.mesh.material = bombMat; }
       }
       fireSys.spawn(a.x, a.y - 1.2, a.z, 0, 0, 0, 0.1, 2, 4, 11, 7, 3, 1, 0, 0, 0, 0, 0.5, -100);

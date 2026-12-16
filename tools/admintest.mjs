@@ -36,13 +36,14 @@ const r3 = await page.evaluate(() => {
   d.Game.missiles = 0; d.Game.flares = 0; d.Game.boost = 0; d.Game.items.length = 0; d.Skill.pts = 0;
   d.advance(2, 1 / 60);
   o.res = { mis: d.Game.missiles, fl: d.Game.flares, sm: d.Game.smokes, bo: d.Game.boost, items: d.Game.items.length, pts: d.Skill.pts };
-  d.adminAct('god'); d.damageBoat(P, 99999, P.x, P.z, false); o.diedWhenGodOff = !P.alive;
+  d.adminAct('god'); d.damageBoat(P, 99999, P.x, P.z, false); o.revivedOnce = P.alive && P.hp === 1; d.Game.shieldT = 0; d.damageBoat(P, 99999, P.x, P.z, false); o.diedWhenGodOff = !P.alive;     // 관리자는 스킬 트리 만렙이라 '기사회생'이 한 번 살린다
   return o;
 });
 out.god = r3;
 if (!r3.alive || r3.hp < 0.99) fail.push('god ' + JSON.stringify(r3));
 if (r3.res.mis < 1 || r3.res.fl < 1 || r3.res.sm < 1 || r3.res.bo < 1 || r3.res.items < 1 || r3.res.pts < 1000) fail.push('infinite ' + JSON.stringify(r3.res));
 if (!r3.diedWhenGodOff) fail.push('god off still immortal');
+if (!r3.revivedOnce) fail.push('admin full tree: revive did not trigger');
 // 죽었으니 새 판 (관리자 유지)
 await page.evaluate(() => { __dbg.beginGame(); __dbg.adminAct('god'); });
 // 4) 웨이브 이동·보스 웨이브·배율·난이도·전체 격침

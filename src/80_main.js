@@ -495,6 +495,11 @@ function playerControl(dt) {
   }
   if (Game.boostOn && !was) Sound.play('boost', 0.5, 1, 0);
   P.boosting = Game.boostOn;
+  // 스킬 '파도타기': 파도를 타고 내려갈 때 부스트가 찬다 · '미끄럼 선회'
+  const sv = skR('e10');
+  P.surfK = sv ? CONFIG.skills.fx.surf.uphill[sv - 1] : 0;
+  if (sv && P.alive) { const u = P.vx * Math.sin(P.heading) + P.vz * Math.cos(P.heading); if (u > 4 && P.slopeF * u < -0.02) Game.boost = Math.min(B.max, Game.boost + CONFIG.skills.fx.surf.regen[sv - 1] * dt); }
+  skillDrift(dt, steer);
 }
 
 function playerWeapons(dt) {

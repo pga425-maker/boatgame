@@ -1381,6 +1381,7 @@ function Boat(kind) {
   this.sinkT = 0; this.sinkDur = 10; this.sinkSide = 1; this.sinkBow = 0;
   this.turretYaw = 0; this.turretErr = 0; this.barrelPitch = 0.06; this.mgYaw = 0; this.mgErr = 0; this.recoil = 0;
   this.accBow = 0; this.accMist = 0; this.accStern = 0; this.accTurn = 0; this.accFire = 0; this.accSmoke = 0;
+  this.oilT = 0; this.oilK = 1; this.drift = false; this.surfK = 0; this.slopeF = 0;     // 스킬: 불바다 감속, 미끄럼 선회, 파도타기
 }
 
 Boat.prototype.reset = function (x, z, heading, t) {
@@ -1394,6 +1395,7 @@ Boat.prototype.reset = function (x, z, heading, t) {
   this.sinkT = 0;
   this.turretYaw = 0; this.barrelPitch = 0.06; this.mgYaw = 0; this.recoil = 0;
   this.accBow = 0; this.accMist = 0; this.accStern = 0; this.accTurn = 0; this.accFire = 0; this.accSmoke = 0;
+  this.oilT = 0; this.oilK = 1; this.drift = false;
   const mat0 = this.isPlayer && playerMat ? playerMat : boatMat;
   for (let i = 0; i < this.meshes.length; i++) { this.meshes[i].material = mat0; this.meshes[i].visible = true; }
   if (this.turretPivot) { this.turretPivot.rotation.y = 0; this.barrel.position.z = 0; }
@@ -1432,7 +1434,7 @@ Boat.prototype.step = function (dt, t) {
   if (this.throttle >= 0) thrust = this.throttle * (this.boosting ? S.boostThrust : S.accel);
   else thrust = this.throttle * (u > 1.5 ? S.brake : S.reverseThrust);
   const du = thrust - S.dragLinear * (alive ? 1 : 3.5) * u - S.dragQuad * u * Math.abs(u) - S.turnDrag * Math.abs(this.yawRate) * u;
-  const dw = -S.sideGrip * w - 0.06 * w * Math.abs(w);   // 옆으로는 저항이 크지만 바로 멈추지는 않아 살짝 미끄러진다
+  const dw = -S.sideGrip * (this.drift ? CONFIG.skills.fx.drift.grip : 1) * w - 0.06 * w * Math.abs(w);   // 옆으로는 저항이 크지만 바로 멈추지는 않아 살짝 미끄러진다 (미끄럼 선회 중엔 많이)
 
   // 파도: 뱃머리, 선미, 좌현, 우현 네 곳의 수면 높이
   const lf = M.L * 0.38, bs = M.B * 0.42;
@@ -1442,11 +1444,12 @@ Boat.prototype.step = function (dt, t) {
   const hR = waveHeight(this.x - ch * bs, this.z + sh * bs, t);
   const hC = (hB + hS + hP + hR) * 0.25;
   const slopeF = (hB - hS) / (2 * lf), slopeL = (hP - hR) / (2 * bs);
-  this.hBow = hB; this.hStern = hS;
+  this.hBow = hB; this.hStern = hS; this.slopeF = slopeF;
+  const sF = this.surfK && slopeF * u > 0 ? slopeF * (1 - this.surfK) : slopeF;     // 스킬 '파도타기': 파도를 거슬러 오를 때 덜 느려진다
 
   let ax = sh * du + ch * dw, az = ch * du - sh * dw;
-  ax -= (sh * slopeF + ch * slopeL) * 3.2;       // 파도 경사를 타고 조금 밀린다
-  az -= (ch * slopeF - sh * slopeL) * 3.2;
+  ax -= (sh * sF + ch * slopeL) * 3.2;       // 파도 경사를 타고 조금 밀린다
+  az -= (ch * sF - sh * slopeL) * 3.2;
   // 바다 경계: 가까워질수록 안쪽으로 미는 힘이 커진다
   // 바깥으로 나가는 속도도 함께 줄여서 튕기지 않고 부드럽게 멈춰 선다
   const lim = HALF - CONFIG.world.pushMargin, pm = CONFIG.world.pushMargin, pa = CONFIG.world.pushAccel;
@@ -1464,7 +1467,7 @@ Boat.prototype.step = function (dt, t) {
   eff = eff * (2 - eff) * (1 - 0.3 * Math.min(spN * spN, 2.2));
   const tAbs = this.throttle < 0 ? -this.throttle : this.throttle;
   if (eff < 0.22 * tAbs) eff = 0.22 * tAbs;
-  const yawT = (alive ? this.inSteer : 0) * S.turnRate * eff * (u < -0.5 ? -1 : 1);
+  const yawT = (alive ? this.inSteer : 0) * S.turnRate * eff * (u < -0.5 ? -1 : 1) * (this.drift ? CONFIG.skills.fx.drift.turn : 1);
   this.yawRate = damp(this.yawRate, yawT, S.yawResponse, dt);
   this.heading = wrapAngle(this.heading + this.yawRate * dt);
 

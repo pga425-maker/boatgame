@@ -58,9 +58,9 @@ const R = await page.evaluate(() => {
   d.clearEnemies(); d.advance(5, 1 / 60); d.Game.state = 'play';
   const a = d.airSpawn('heli', P.x + 250, P.z, 9); a.spT = 99; a.bombPh = 1; a.bombW = 0.05; a.bombX = P.x; a.bombZ = P.z; a.ringT = 9;
   let bs = [];
-  for (let i = 0; i < 90 && bs.length < C.air.heli.bombN - 1; i++) { P.hp = P.maxHp; d.Game.state = 'play'; d.advance(1, 1 / 60); const q = d.shells.filter(s => s.on && s.owner === 1); if (q.length > bs.length) bs = q; }
+  for (let i = 0; i < 90 && bs.length < Math.max(1, C.air.heli.bombN - 1); i++) { P.hp = P.maxHp; d.Game.state = 'play'; d.advance(1, 1 / 60); const q = d.shells.filter(s => s.on && s.owner === 1); if (q.length > bs.length) bs = q; }
   out.bombs = { n: bs.length, flagged: bs.filter(s => s.bomb).length, verts: bs[0] ? bs[0].mesh.geometry.attributes.position.count : 0, scale: bs[0] && bs[0].mesh.scale.x };
-  if (bs.length < C.air.heli.bombN - 1 || bs.some(s => !s.bomb)) fail.push('bombs ' + JSON.stringify(out.bombs));
+  if (bs.length < Math.max(1, C.air.heli.bombN - 1) || bs.some(s => !s.bomb)) fail.push('bombs ' + JSON.stringify(out.bombs));
   // 일반 포탄은 다시 포탄 모양
   d.fireCannon(P, P.x + 100, P.z, 265, 26, 60, 50, 22, 0, 0, 1, null);
   const cs = d.shells.find(s => s.on && s.owner === 0); out.cannonShell = { bomb: cs && cs.bomb, verts: cs && cs.mesh.geometry.attributes.position.count };
