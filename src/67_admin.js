@@ -51,7 +51,8 @@ function adminStart() {
   Admin.on = true;
   $('tab-admin').style.display = '';
   adminTag();
-  startFromMenu(function () { beginGame(); Skill.pts = Math.max(Skill.pts, 5000); Hud.banner('관리자 모드', '기록·이어하기 저장은 건드리지 않습니다 · 일시정지(P) > 관리자 탭'); });
+  startFromMenu(function () { beginGame(); Skill.pts = Math.max(Skill.pts, 5000); skillMaxAll(); Skill.autoFlare = Skill.topDown = Skill.twin = true; twinApply();     // 스킬 트리 전부 + 상점 영구 상품 3개
+    Hud.banner('관리자 모드', '기록·이어하기 저장은 건드리지 않습니다 · 일시정지(P) > 관리자 탭'); });
 }
 function adminTag() {
   let el = $('admin-tag');

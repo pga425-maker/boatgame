@@ -1,13 +1,14 @@
 /* ---------- 스킬 트리 ----------
  * 적을 격파할 때마다 포인트(일반 적 4점, 기함 15점)를 받는다. 일시정지(Esc·K·폰 일시정지 버튼)하면 나오는 나무 모양 트리에서 쓴다.
  * 나무(선체·기관총·함포·미사일·엔진)마다 아래 뿌리에서 시작해 두 갈래로 뻗고, 큰 마디에서 모였다가 맨 위 궁극 스킬 두 개로 끝난다.
- * 작은 마디는 이어진 앞 마디를 1단계라도 찍으면 열리고, 큰 마디는 앞 마디를 끝까지 찍어야 열린다. 포인트와 스킬은 그 판에서만 유지된다 */
+ * 작은 마디는 이어진 앞 마디를 1단계라도 찍으면 열리고, 큰 마디는 앞 마디를 끝까지 찍어야 열린다. 포인트와 스킬은 그 판에서만 유지된다
+ * 맨 위 줄(row 5)은 확장 궁극: 앞의 궁극 하나를 찍어야 열린다. 기능형 마디(fx 없이 desc)는 아래 '기능형 마디'에서 처리한다 */
 const Skill = { pts: 0, r: {}, sel: null, ship: 0, tab: 'tree', autoFlare: false, topDown: false, twin: false, fx: null, fxN: 0, bought: null };
 
 function skillNodes() { const out = []; const T = CONFIG.skills.trees; for (let i = 0; i < T.length; i++) for (let j = 0; j < T[i].nodes.length; j++) out.push([T[i], T[i].nodes[j]]); return out; }
 function skillNode(id) { const T = CONFIG.skills.trees; for (let i = 0; i < T.length; i++) for (let j = 0; j < T[i].nodes.length; j++) if (T[i].nodes[j].id === id) return [T[i], T[i].nodes[j]]; return null; }
 
-function skillReset() { Skill.pts = 0; Skill.r = {}; Skill.sel = null; Skill.ship = 0; Skill.tab = 'tree'; Skill.autoFlare = false; Skill.topDown = false; Skill.twin = false; }
+function skillReset() { Skill.pts = 0; Skill.r = {}; Skill.sel = null; Skill.ship = 0; Skill.tab = 'tree'; Skill.autoFlare = false; Skill.topDown = false; Skill.twin = false; skillFxReset(); }
 function skillGain(boss) { Skill.pts += boss ? CONFIG.skills.perBoss : CONFIG.skills.perKill; }
 // 찍은 마디들의 효과 합 (field: hp, armor, killHeal, regen, mg, mgRate, mgRange, cn, reload, blast, mis, misMax, misDrop, misBlast, speed, accel, turn, boost, boostRegen, rev, boostSpd)
 function skillSum(field) {
@@ -51,6 +52,7 @@ function skillBuy(id) {
 function skillUpdate(dt) {
   const r = skillSum('regen'), P = player;
   if (r > 0 && P.alive && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + r * dt);
+  skillFxUpdate(dt);
 }
 
 // ---- 화면 ----
@@ -75,11 +77,23 @@ const SK_ICON = {
   boost: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
   boostRegen: '<path d="M13 4L7 13h5l-1 6 6-9h-5z"/><path d="M20 12a8 8 0 0 1-8 8"/>',
   rev: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
-  boostSpd: '<path d="M12 3c2 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-9z"/>'
+  boostSpd: '<path d="M12 3c2 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-9z"/>',
+  // 기능형 마디
+  revive: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',
+  ciws: '<circle cx="12" cy="12" r="8"/><path d="M12 4v4M12 16v4M4 12h4M16 12h4"/><circle cx="12" cy="12" r="1.5"/>',
+  fire: '<path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 3-6 0 2 1 3 2 3 0-3-1-5 0-7z"/><path d="M3 21h18"/>',
+  rail: '<path d="M3 12h13M3 9h10M3 15h10"/><path d="M16 8l5 4-5 4z"/>',
+  split: '<path d="M4 20l6-6"/><path d="M10 14l4-9M10 14l9-4"/><circle cx="14" cy="5" r="1.6"/><circle cx="19" cy="10" r="1.6"/>',
+  surf: '<path d="M2 16c3-4 6-4 9 0s6 4 9 0"/><path d="M6 10l6-5 4 3"/>',
+  drift: '<path d="M5 19c0-7 4-11 12-12"/><path d="M14 4l3 3-3 3"/><path d="M4 14l-1 3M8 16l-1 3"/>'
 };
 const SK_LOCK = '<svg class="sklk" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 function skFx(n) {
-  const k = Object.keys(n.fx)[0], v = n.fx[k], P = x => Math.round(x * 1000) / 10;
+  if (n.desc) return n.desc;
+  return Object.keys(n.fx).map(k => skFx1(k, n.fx[k])).join(', ');
+}
+function skFx1(k, v) {
+  const P = x => Math.round(x * 1000) / 10;
   return ({
     hp: '최대 체력 +' + v, armor: '받는 피해 -' + P(v) + '%', killHeal: '격파할 때 회복 +' + v, regen: '자동 수리 초당 ' + v,
     mg: '기관총 데미지 +' + P(v) + '%', mgRate: '기관총 연사 +' + P(v) + '%', mgRange: '기관총 사거리 +' + P(v) + '%',
@@ -90,7 +104,7 @@ function skFx(n) {
   })[k] || '';
 }
 function skillRender() {
-  const T = CONFIG.skills.trees, top = 9, bot = 91, rows = 4;
+  const T = CONFIG.skills.trees, top = 7, bot = 92, rows = 5;
   const Y = r => bot - (bot - top) * r / rows;
   $('sk-pts').textContent = Skill.pts;
   let h = '';
@@ -112,7 +126,7 @@ function skillRender() {
       const n = t.nodes[j], k = Skill.r[n.id] || 0, open = skillOpen(n, t);
       const st = k >= n.max ? 'full' : (k > 0 ? 'part' : (open ? 'open' : 'lock'));
       const can = skillCanBuy(t, n);
-      const ic = SK_ICON[Object.keys(n.fx)[0]] || '';
+      const ic = SK_ICON[n.ic || Object.keys(n.fx)[0]] || '';
       h += '<button type="button" class="skn ' + st + (n.big ? ' big' : '') + (n.ult ? ' ult' : '') + (can ? ' can' : '') + (Skill.sel === n.id ? ' sel' : '') + '" data-id="' + n.id + '" style="left:' + n.x * 100 + '%;top:' + Y(n.row) + '%">' +
         '<svg viewBox="0 0 24 24">' + ic + '</svg>' + (st === 'lock' && n.big ? SK_LOCK : '') + '<b class="rk">' + k + '/' + n.max + '</b></button>';
     }
@@ -133,7 +147,7 @@ function skillInfo() {
   if (k >= n.max) why = '다 찍음';
   else if (!open) why = n.big ? '앞 마디를 끝까지 찍어야 열림' : '앞 마디를 먼저 찍어야 열림';
   else if (Skill.pts < n.cost) why = '포인트 부족';
-  el.innerHTML = '<b style="color:' + t.color + '">' + t.name + ' · ' + n.name + (n.ult ? ' ★' : '') + '</b> <span>' + k + '/' + n.max + '단계</span> <span class="fx">' + skFx(n) + (n.max > 1 ? ' (단계마다)' : '') + '</span>' +
+  el.innerHTML = '<b style="color:' + t.color + '">' + t.name + ' · ' + n.name + (n.ult ? ' ★' : '') + '</b> <span>' + k + '/' + n.max + '단계</span> <span class="fx">' + skFx(n) + (n.max > 1 && !n.desc ? ' (단계마다)' : '') + '</span>' +
     (k < n.max ? ' <button type="button" class="cta sk-buy"' + (can ? '' : ' disabled') + '>' + (why || '찍기') + ' · ' + n.cost + '점</button>' : ' <span class="dim">' + why + '</span>');
 }
 function skillClick(id) {
@@ -311,4 +325,191 @@ function shopRender() {
   h += '</div><div class="shc-foot">아이템 칸 ' + Game.items.length + '/' + CONFIG.items.maxHeld + ' · 유도미사일 ' + Game.missiles + '/' + CONFIG.missile.maxAmmo + ' · 연막탄 ' + Game.smokes + '발 · 산 아이템은 빈 칸에 들어갑니다</div>';
   $('pane-shop').innerHTML = h;
   Skill.bought = null;
+}
+
+/* ---------- 기능형 마디 ----------
+ * h13 기사회생 · g11 방공 탄막 · c11 불바다 포탄 · c12 레일포 · m12 분열 추적탄 · e10 파도타기 · e12 미끄럼 선회
+ * 수치는 CONFIG.skills.fx. 효과가 걸리는 곳: 기사회생 damageBoat, 레일포 fireCannon·shellsUpdate, 불바다 shellImpact,
+ * 분열 missileExplode, 파도타기·미끄럼 Boat.step과 playerDrive(부스트) */
+function skR(id) { return Skill.r[id] || 0; }
+const SkFx = { revUsed: false, revHealT: 0, ciwsAcc: 0, ciwsT: 0, ciwsLine: null, ciwsToast: -99, fires: [], fireTex: null, driftHold: 0, driftCd: 0, drift: false };
+function skillFxReset() {
+  SkFx.revUsed = false; SkFx.revHealT = 0; SkFx.ciwsAcc = 0; SkFx.ciwsT = 0; SkFx.driftHold = 0; SkFx.driftCd = 0; SkFx.drift = false;
+  for (let i = 0; i < SkFx.fires.length; i++) { SkFx.fires[i].on = false; SkFx.fires[i].mesh.visible = false; }
+  if (SkFx.ciwsLine) SkFx.ciwsLine.visible = false;
+}
+// 관리자: 모든 마디를 끝까지 찍는다 (체력 마디는 늘어난 만큼 체력도 채운다)
+function skillMaxAll() {
+  const all = skillNodes();
+  for (let i = 0; i < all.length; i++) {
+    const n = all[i][1], k = Skill.r[n.id] || 0;
+    if (k >= n.max) continue;
+    if (n.fx.hp && player) { player.maxHp += n.fx.hp * (n.max - k); player.hp += n.fx.hp * (n.max - k); }
+    Skill.r[n.id] = n.max;
+  }
+  upgApply();
+}
+
+// 기사회생: 죽을 피해를 한 번 버틴다 (웨이브마다 1번). 강화 카드의 두 번째 기회·불사보다 먼저 쓴다
+function skillSaveDeath(b) {
+  if (!skR('h13') || SkFx.revUsed) return false;
+  const R = CONFIG.skills.fx.revive;
+  SkFx.revUsed = true;
+  b.hp = R.hp; Game.shieldT = Math.max(Game.shieldT, R.invT); SkFx.revHealT = R.invT;
+  for (let i = 0; i < R.flares; i++) { Game.flareT = 0; Game.flares++; deployFlare(); }      // 플레어는 공짜로
+  ringOn(b.x, b.z, 4, 40, 0.7, 0.95, 0, RING_GOLD);
+  flash(0.5, 1, 0.85, 0.4);
+  Sound.play('hurt', 0.8, 0.7, 0);
+  Hud.banner('기사회생', R.invT + '초 동안 무적 · 끝나면 체력 ' + Math.round(R.heal * 100) + '% 회복');
+  return true;
+}
+
+// 방공 탄막: 둘레의 적 미사일(직사 고속 제외)·자폭 드론을 저절로 쏴서 떨어뜨린다
+function skillCiws(dt) {
+  const lv = skR('g11'), P = player;
+  if (SkFx.ciwsT > 0) { SkFx.ciwsT -= dt; if (SkFx.ciwsT <= 0 && SkFx.ciwsLine) SkFx.ciwsLine.visible = false; }
+  if (!lv || !P.alive || Game.state !== 'play') return;
+  const C = CONFIG.skills.fx.ciws, R = C.r[lv - 1];
+  SkFx.ciwsAcc = Math.min(1, SkFx.ciwsAcc + C.rate[lv - 1] * dt);
+  if (SkFx.ciwsAcc < 1) return;
+  let best = null, bd = R * R, air = false;
+  for (let i = 0; i < MIS_MAX; i++) {
+    const m = missiles[i];
+    if (!m.on || m.owner !== 1 || m.fast || m.decoy || m.age < 0.25) continue;
+    const dx = m.x - P.x, dy = m.y - P.y, dz = m.z - P.z, d = dx * dx + dy * dy + dz * dz;
+    if (d < bd) { bd = d; best = m; air = false; }
+  }
+  for (let i = 0; i < airs.length; i++) {
+    const a = airs[i];
+    if (!a.alive || a.kind !== 'drone') continue;
+    const dx = a.x - P.x, dy = a.y - P.y, dz = a.z - P.z, d = dx * dx + dy * dy + dz * dz;
+    if (d < bd) { bd = d; best = a; air = true; }
+  }
+  if (!best) return;
+  SkFx.ciwsAcc = 0;
+  // 기관총 자리에서 표적까지 짧게 번쩍이는 예광선
+  if (!SkFx.ciwsLine) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    SkFx.ciwsLine = new THREE.Line(g, new THREE.LineBasicMaterial({ color: sRGB(0xffd27a), transparent: true, opacity: 0.95, depthWrite: false }));
+    SkFx.ciwsLine.frustumCulled = false; scene.add(SkFx.ciwsLine);
+  }
+  P.mgMuzzle.getWorldPosition(_v1);
+  const pa = SkFx.ciwsLine.geometry.attributes.position;
+  pa.setXYZ(0, _v1.x, _v1.y, _v1.z); pa.setXYZ(1, best.x, best.y, best.z); pa.needsUpdate = true;
+  SkFx.ciwsLine.visible = true; SkFx.ciwsT = 0.09;
+  fxMuzzleMG(_v1.x, _v1.y, _v1.z, (best.x - _v1.x) / Math.sqrt(bd), (best.y - _v1.y) / Math.sqrt(bd), (best.z - _v1.z) / Math.sqrt(bd));
+  Sound.play('mg', 0.45, 1.25, 0);
+  if (air) { DSRC = 'mg'; damageAir(best, best.hp + 1, true); DSRC = 'item'; return; }
+  best.on = false; best.mesh.visible = false; best.target = null;
+  fxExplosion(best.x, best.y, best.z, 0.5);
+  Sound.playAt('explosion', best.x, best.z, 0.55, rr(1.4, 1.6));
+  if (simTime - SkFx.ciwsToast > 4) { SkFx.ciwsToast = simTime; Hud.toast('방공 탄막 · 적 미사일 격추'); }
+}
+
+// 불바다 포탄: 내 포탄이 떨어진 자리에 불타는 기름 막 (최대 max곳, 넘치면 가장 오래된 것을 다시 쓴다)
+function skillFireSpawn(x, z) {
+  const lv = skR('c11');
+  if (!lv) return;
+  const C = CONFIG.skills.fx.fire;
+  let f = null;
+  for (let i = 0; i < SkFx.fires.length; i++) if (!SkFx.fires[i].on) { f = SkFx.fires[i]; break; }
+  if (!f && SkFx.fires.length < C.max) {
+    if (!SkFx.fireTex) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+      const cx = cv.getContext('2d'), gr = cx.createRadialGradient(32, 32, 2, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,220,120,1)'); gr.addColorStop(0.45, 'rgba(255,120,30,.85)'); gr.addColorStop(0.8, 'rgba(200,50,10,.45)'); gr.addColorStop(1, 'rgba(120,20,0,0)');
+      cx.fillStyle = gr; cx.fillRect(0, 0, 64, 64);
+      SkFx.fireTex = new THREE.CanvasTexture(cv);
+    }
+    const g = new THREE.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: SkFx.fireTex, transparent: true, depthWrite: false, opacity: 0.8 }));
+    mesh.visible = false; mesh.renderOrder = 2; scene.add(mesh);
+    f = { on: false, mesh: mesh, x: 0, z: 0, t: 0, tick: 0, fx: 0, lv: 1 };
+    SkFx.fires.push(f);
+  }
+  if (!f) { f = SkFx.fires[0]; for (let i = 1; i < SkFx.fires.length; i++) if (SkFx.fires[i].t > f.t) f = SkFx.fires[i]; }
+  f.on = true; f.x = x; f.z = z; f.t = 0; f.tick = 0.2; f.fx = 0; f.lv = lv; f.mesh.visible = true;
+}
+function skillFireUpdate(dt) {
+  const C = CONFIG.skills.fx.fire;
+  for (let i = 0; i < SkFx.fires.length; i++) {
+    const f = SkFx.fires[i];
+    if (!f.on) continue;
+    f.t += dt;
+    if (f.t > C.life || Game.state === 'menu') { f.on = false; f.mesh.visible = false; continue; }
+    const h = waveHeight(f.x, f.z, simTime), grow = Math.min(1, f.t / 0.25), fade = Math.min(1, (C.life - f.t) / 0.8);
+    f.mesh.position.set(f.x, h + 0.45, f.z); f.mesh.scale.setScalar(C.r * grow);
+    f.mesh.material.opacity = 0.8 * fade * (0.85 + 0.15 * Math.sin(f.t * 23 + i));
+    // 불꽃
+    f.fx -= dt;
+    while (f.fx <= 0) {
+      f.fx += 0.11;
+      const a = rnd() * TAU, r = Math.sqrt(rnd()) * C.r * 0.85, px = f.x + Math.cos(a) * r, pz = f.z + Math.sin(a) * r;
+      fireSys.spawn(px, h + 0.6, pz, rr(-1, 1), rr(3, 6), rr(-1, 1), rr(0.45, 0.8), rr(1.4, 2.2), rr(3, 4.5), 9, 4.2, 1.1, 0.9 * fade, 0, 0.8, 0, 0, 0.5, -100);
+    }
+    // 0.5초마다 피해와 감속
+    f.tick -= dt;
+    if (f.tick > 0) continue;
+    f.tick = 0.5;
+    DSRC = 'cannon';
+    for (let e = 0; e < enemies.length; e++) {
+      const b = enemies[e];
+      if (!b.alive || b.submerged) continue;
+      const d = Math.max(0, Math.hypot(b.x - f.x, b.z - f.z) - b.M.L * 0.3);
+      if (d > C.r) continue;
+      b.oilT = simTime + 0.6; b.oilK = 1 - C.slow[f.lv - 1];
+      damageBoat(b, C.dps[f.lv - 1] * 0.5, f.x, f.z, true);
+    }
+    DSRC = 'item';
+  }
+}
+
+// 분열 추적탄: 내 미사일이 맞으면 둘레의 다른 적에게 작은 추적탄 (추적탄은 다시 갈라지지 않는다)
+function skillSplit(x, y, z, hit) {
+  if (!skR('m12')) return;
+  const C = CONFIG.skills.fx.split, used = [];
+  for (let k = 0; k < C.n; k++) {
+    let best = null, bd = C.r * C.r;
+    for (let i = 0; i < enemies.length; i++) {
+      const b = enemies[i];
+      if (!b.alive || b.submerged || b === hit || used.indexOf(b) >= 0) continue;
+      const dx = b.x - x, dz = b.z - z, d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; best = b; }
+    }
+    if (!best) break;
+    used.push(best);
+    const a = Math.atan2(best.x - x, best.z - z) + (k ? 0.6 : -0.6);
+    const c = spawnMissile(0, x, y + 2, z, Math.sin(a) * 22, 24, Math.cos(a) * 22, best, true, C.dmg, C.dmg * 0.6, C.radius, 1.0, 4.0, 150, 3, x, z);
+    if (c) c.child = true;
+  }
+}
+
+// 미끄럼 선회: 부스트 중 A·D를 hold초 넘게 누르면. 시작할 때 나를 쫓던 유도 미사일이 표적을 놓친다 (cd초에 한 번)
+function skillDrift(dt, steer) {
+  const P = player;
+  if (!skR('e12') || !P.alive) { SkFx.drift = false; SkFx.driftHold = 0; P.drift = false; return; }
+  const D = CONFIG.skills.fx.drift;
+  SkFx.driftHold = Game.boostOn && Math.abs(steer) > 0.5 ? SkFx.driftHold + dt : 0;
+  const on = SkFx.driftHold >= D.hold;
+  if (on && !SkFx.drift && SkFx.driftCd <= 0) {
+    let n = 0;
+    for (let i = 0; i < MIS_MAX; i++) {
+      const m = missiles[i];
+      if (!m.on || m.owner !== 1 || m.fast || m.decoy || m.target !== P) continue;
+      m.target = null; m.tx = P.x + rr(-35, 35); m.tz = P.z + rr(-35, 35); m.ty = -4; n++;
+    }
+    SkFx.driftCd = D.cd;
+    if (n) Hud.toast('미끄럼 선회 · 적 미사일 ' + n + '발 따돌림');
+  }
+  SkFx.drift = on; P.drift = on;
+}
+
+function skillFxUpdate(dt) {
+  if (SkFx.revHealT > 0) {
+    SkFx.revHealT -= dt;
+    if (SkFx.revHealT <= 0 && player.alive) { player.hp = Math.min(player.maxHp, player.hp + player.maxHp * CONFIG.skills.fx.revive.heal); Hud.toast('기사회생 · 체력 회복'); }
+  }
+  if (SkFx.driftCd > 0) SkFx.driftCd -= dt;
+  skillCiws(dt);
+  if (SkFx.fires.length) skillFireUpdate(dt);
 }

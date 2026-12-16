@@ -275,7 +275,17 @@ const CONFIG = {
     perKill: 8, perBoss: 30,
     // 배 강화: 한 번에 cost점, 성공하면 기관총 데미지·최대 체력·미사일 데미지가 각각 per씩. rates[n]이 n+1강 성공 확률 (실패하면 포인트만 잃는다)
     // 끝없이 강화: rates[n]이 n+1강 확률, 그 뒤로는 after에서 1강마다 step씩 내려가고 min 밑으로는 안 내려간다
-    twin: { dmg: 1.6, side: 0.36 },    // 쌍열 기관총: 한 발 데미지 배율, 좌우 총구 간격(m). 연사 속도는 그대로 (번갈아 쏜다)
+    twin: { dmg: 1.6, side: 0.36 },
+    // 기능형 마디 수치 (배열은 1단계·2단계)
+    fx: {
+      revive: { hp: 1, invT: 2.5, flares: 2, heal: 0.35 },                       // 기사회생: 웨이브마다 1번
+      ciws: { r: [140, 180], rate: [2, 3] },                                       // 방공 탄막: 반경(m), 초당 격추 수
+      fire: { r: 18, life: 4, max: 3, dps: [12, 18], slow: [0.25, 0.35] },        // 불바다 포탄: 반경, 지속(초), 동시 개수, 초당 피해, 감속
+      rail: { speed: 2.5, pierce: 3, loss: 0.2, blast: 0.5, hitR: 0.6, aimY: 2 }, // 레일포: 탄속 배율, 꿰뚫는 배 수, 뚫을 때마다 피해 감소, 폭발 범위 배율, 맞는 판정 여유(m), 겨누는 높이
+      split: { r: 90, n: 2, dmg: 55, radius: 18 },                                 // 분열 추적탄
+      surf: { regen: [12, 20], uphill: [0.5, 1] },                                 // 파도타기: 내리막 부스트 충전(초당), 오르막 감속 줄이기
+      drift: { hold: 0.3, turn: 1.8, grip: 0.35, cd: 5 }                           // 미끄럼 선회: 누르는 시간, 선회 배율, 옆 미끄럼 잡는 힘 배율, 미사일 따돌리기 쿨타임
+    },    // 쌍열 기관총: 한 발 데미지 배율, 좌우 총구 간격(m). 연사 속도는 그대로 (번갈아 쏜다)
     ship: { cost: 10, per: 0.03, rates: [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55], after: 0.5, step: 0.02, min: 0.2 },
     // 포인트 상점
     shop: [
@@ -305,7 +315,10 @@ const CONFIG = {
         { id: 'h6', name: '복합 장갑', x: 0.5, row: 3, max: 3, cost: 6, req: ['h3', 'h4'], fx: { armor: 0.025 } },
         { id: 'h7', name: '응급 수리', x: 0.82, row: 3, max: 3, cost: 6, req: ['h4'], fx: { killHeal: 2 } },
         { id: 'h8', name: '요새 선체', x: 0.32, row: 4, max: 1, cost: 16, req: ['h5', 'h6'], big: true, ult: true, fx: { hp: 35 } },
-        { id: 'h9', name: '나노 수리', x: 0.68, row: 4, max: 1, cost: 16, req: ['h6', 'h7'], big: true, ult: true, fx: { regen: 0.6 } }
+        { id: 'h9', name: '나노 수리', x: 0.68, row: 4, max: 1, cost: 16, req: ['h6', 'h7'], big: true, ult: true, fx: { regen: 0.6 } },
+        // 확장 마디 (row 2·5). 기능형은 fx 없이 desc(설명)·ic(아이콘)로, 수치는 skills.fx에
+        { id: 'h10', name: '수밀 격벽', x: 0.5, row: 2, max: 3, cost: 5, req: ['h1', 'h2'], fx: { hp: 8, armor: 0.015 } },
+        { id: 'h13', name: '기사회생', x: 0.5, row: 5, max: 1, cost: 22, req: ['h8', 'h9'], big: true, ult: true, ic: 'revive', fx: {}, desc: '치명상을 입어도 체력 1로 버티고 2.5초 무적 · 플레어 2발 자동 발사 · 무적이 끝나면 체력 35% 회복 (웨이브마다 1번)' }
       ] },
       { key: 'mg', name: '기관총', color: '#ffd23e', nodes: [
         { id: 'g0', name: '강화 탄약', x: 0.5, row: 0, max: 3, cost: 3, big: true, fx: { mg: 0.04 } },
@@ -317,7 +330,9 @@ const CONFIG = {
         { id: 'g6', name: '긴 총열', x: 0.5, row: 3, max: 3, cost: 6, req: ['g3', 'g4'], fx: { mgRange: 0.06 } },
         { id: 'g7', name: '냉각 총열', x: 0.82, row: 3, max: 3, cost: 6, req: ['g4'], fx: { mgRate: 0.05 } },
         { id: 'g8', name: '파쇄탄', x: 0.32, row: 4, max: 1, cost: 16, req: ['g5', 'g6'], big: true, ult: true, fx: { mg: 0.20 } },
-        { id: 'g9', name: '회전 총열', x: 0.68, row: 4, max: 1, cost: 16, req: ['g6', 'g7'], big: true, ult: true, fx: { mgRate: 0.18 } }
+        { id: 'g9', name: '회전 총열', x: 0.68, row: 4, max: 1, cost: 16, req: ['g6', 'g7'], big: true, ult: true, fx: { mgRate: 0.18 } },
+        { id: 'g10', name: '탄도 보정', x: 0.5, row: 2, max: 3, cost: 5, req: ['g1', 'g2'], fx: { mgRange: 0.05, mg: 0.02 } },
+        { id: 'g11', name: '방공 탄막', x: 0.5, row: 4, max: 2, cost: 12, req: ['g6'], ic: 'ciws', fx: {}, desc: '내 둘레 140m(2단계 180m) 안으로 날아오는 적 미사일·자폭 드론을 초당 2발(2단계 3발)까지 저절로 쏴서 떨어뜨림 (직사 고속 미사일은 못 막음)' }
       ] },
       { key: 'cn', name: '함포', color: '#ff4a3a', nodes: [
         { id: 'c0', name: '강화 장약', x: 0.5, row: 0, max: 3, cost: 3, big: true, fx: { cn: 0.04 } },
@@ -329,7 +344,10 @@ const CONFIG = {
         { id: 'c6', name: '파편 포탄', x: 0.5, row: 3, max: 3, cost: 6, req: ['c3', 'c4'], fx: { blast: 0.08 } },
         { id: 'c7', name: '탄약 승강기', x: 0.82, row: 3, max: 3, cost: 6, req: ['c4'], fx: { reload: 0.03 } },
         { id: 'c8', name: '거포', x: 0.32, row: 4, max: 1, cost: 16, req: ['c5', 'c6'], big: true, ult: true, fx: { cn: 0.20 } },
-        { id: 'c9', name: '속사 포탑', x: 0.68, row: 4, max: 1, cost: 16, req: ['c6', 'c7'], big: true, ult: true, fx: { reload: 0.12 } }
+        { id: 'c9', name: '속사 포탑', x: 0.68, row: 4, max: 1, cost: 16, req: ['c6', 'c7'], big: true, ult: true, fx: { reload: 0.12 } },
+        { id: 'c10', name: '신관 조정', x: 0.5, row: 2, max: 3, cost: 5, req: ['c1', 'c2'], fx: { cn: 0.03, blast: 0.05 } },
+        { id: 'c11', name: '불바다 포탄', x: 0.5, row: 4, max: 2, cost: 12, req: ['c6'], ic: 'fire', fx: {}, desc: '포탄이 떨어진 바다가 4초 동안 불탐(반경 18m, 최대 3곳) · 그 위의 적은 25%(2단계 35%) 느려지고 초당 12(2단계 18) 피해' },
+        { id: 'c12', name: '레일포', x: 0.5, row: 5, max: 1, cost: 22, req: ['c8', 'c9'], big: true, ult: true, ic: 'rail', fx: {}, desc: '포탄이 2.5배 빠르게 일직선으로 날아가 적을 3척까지 꿰뚫음 (한 척 뚫을 때마다 피해 20% 감소, 폭발 범위는 절반)' }
       ] },
       { key: 'mis', name: '미사일', color: '#c084ff', nodes: [
         { id: 'm0', name: '개량 탄두', x: 0.5, row: 0, max: 3, cost: 3, big: true, fx: { mis: 0.04 } },
@@ -341,7 +359,9 @@ const CONFIG = {
         { id: 'm6', name: '확산 탄두', x: 0.5, row: 3, max: 3, cost: 6, req: ['m3', 'm4'], fx: { misBlast: 0.08 } },
         { id: 'm7', name: '현지 조달', x: 0.82, row: 3, max: 3, cost: 6, req: ['m4'], fx: { misDrop: 0.05 } },
         { id: 'm8', name: '함대 킬러', x: 0.32, row: 4, max: 1, cost: 16, req: ['m5', 'm6'], big: true, ult: true, fx: { mis: 0.20 } },
-        { id: 'm9', name: '대형 탄창', x: 0.68, row: 4, max: 1, cost: 16, req: ['m6', 'm7'], big: true, ult: true, fx: { misMax: 1 } }
+        { id: 'm9', name: '대형 탄창', x: 0.68, row: 4, max: 1, cost: 16, req: ['m6', 'm7'], big: true, ult: true, fx: { misMax: 1 } },
+        { id: 'm11', name: '표적 공유', x: 0.5, row: 4, max: 3, cost: 6, req: ['m6'], fx: { mis: 0.04, misBlast: 0.06 } },
+        { id: 'm12', name: '분열 추적탄', x: 0.5, row: 5, max: 1, cost: 22, req: ['m8', 'm9'], big: true, ult: true, ic: 'split', fx: {}, desc: '미사일이 적에게 맞으면 작은 추적탄 2발이 튀어나와 90m 안의 다른 적 2척을 쫓아감 (한 발 피해 55)' }
       ] },
       { key: 'eng', name: '엔진', color: '#4cc3ff', nodes: [
         { id: 'e0', name: '엔진 정비', x: 0.5, row: 0, max: 3, cost: 3, big: true, fx: { speed: 0.03 } },
@@ -353,7 +373,10 @@ const CONFIG = {
         { id: 'e6', name: '역추진', x: 0.5, row: 3, max: 3, cost: 6, req: ['e3', 'e4'], fx: { rev: 0.10 } },
         { id: 'e7', name: '대용량 탱크', x: 0.82, row: 3, max: 3, cost: 6, req: ['e4'], fx: { boost: 0.08 } },
         { id: 'e8', name: '고출력 엔진', x: 0.32, row: 4, max: 1, cost: 16, req: ['e5', 'e6'], big: true, ult: true, fx: { speed: 0.10 } },
-        { id: 'e9', name: '애프터버너', x: 0.68, row: 4, max: 1, cost: 16, req: ['e6', 'e7'], big: true, ult: true, fx: { boostSpd: 0.15 } }
+        { id: 'e9', name: '애프터버너', x: 0.68, row: 4, max: 1, cost: 16, req: ['e6', 'e7'], big: true, ult: true, fx: { boostSpd: 0.15 } },
+        { id: 'e10', name: '파도타기', x: 0.5, row: 2, max: 2, cost: 6, req: ['e1', 'e2'], ic: 'surf', fx: {}, desc: '파도를 타고 내려갈 때 부스트가 초당 12(2단계 20)씩 차고, 파도를 거슬러 오를 때 느려지는 힘이 50%(2단계 없음)로 줄어듦' },
+        { id: 'e11', name: '수중익', x: 0.5, row: 4, max: 3, cost: 6, req: ['e6'], fx: { turn: 0.06, boostRegen: 0.10 } },
+        { id: 'e12', name: '미끄럼 선회', x: 0.5, row: 5, max: 1, cost: 22, req: ['e8', 'e9'], big: true, ult: true, ic: 'drift', fx: {}, desc: '부스트 중 A·D를 0.3초 넘게 누르면 옆으로 미끄러지며 급선회 · 이때 나를 쫓던 유도 미사일이 표적을 놓침 (5초에 한 번)' }
       ] }
     ]
   },
@@ -584,8 +607,8 @@ const CONFIG = {
       // 유도 미사일: 조준 없이 바로 1발. 플레어로 떼어낸다
       hfRange: [150, 600], hfDmg: 25, hfRadius: 8, hfSpeed: 95, hfTurn: 1.0,
       // 폭격: 내 자리(앞서 겨눔 bombLead)에 붉은 원(반지름 bombR)을 bombWarn초 띄운 뒤, 원 안에 있으면 무조건 bombZone 피해.
-      //   폭탄 bombN발은 원 전체에 떨어지는 연출 (폭탄 자체는 피해가 없다). 원 밖 bombHalo배 반지름까지는 가장자리에서 멀수록 약해지는 피해 (원 가장자리에서 bombHaloMul배)
-      bombWarn: 2.4, bombN: 18, bombR: 76, bombHalo: 1.5, bombHaloMul: 0.4, bombZone: 24, bombFlight: 2.2, bombLead: 0.5, bombRange: [120, 560],
+      //   큰 폭탄 bombN발(1발이면 원 한가운데, bombScale 크기)이 떨어지는 연출 (폭탄 자체는 피해가 없다). 원 밖 bombHalo배 반지름까지는 가장자리에서 멀수록 약해지는 피해 (원 가장자리에서 bombHaloMul배)
+      bombWarn: 2.4, bombN: 1, bombScale: 5, bombR: 76, bombHalo: 1.5, bombHaloMul: 0.4, bombZone: 24, bombFlight: 2.2, bombLead: 0.5, bombRange: [120, 560],
       // 회피: 내 미사일이 dodgeR m 안에 오면 dodgeP 확률로 옆으로 빠지며 섬광탄을 뿌려 미사일을 따돌린다
       dodgeP: 0.35, dodgeR: 70 },
     drone: { hp: 5, alt: [14, 24], speed: 44, diveSpeed: 64, diveR: 150, dmg: 13, r: 9, from: 4, size: [4, 11], decoyP: 0.65 }
