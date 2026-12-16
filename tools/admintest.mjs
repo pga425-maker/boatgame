@@ -31,6 +31,9 @@ if (!s1.on || s1.state !== 'play' || s1.round !== 1 || s1.tab === 'none') fail.p
 const r3 = await page.evaluate(() => {
   const d = __dbg, P = d.player, o = {};
   d.advance(60, 1 / 60);
+  o.godStart = d.Admin.god;     // 시작할 때는 무적이 꺼져 있어 피해를 받는다
+  d.damageBoat(P, 50, P.x, P.z, false); d.advance(5, 1 / 60); o.hurt = P.hp < P.maxHp - 1;
+  d.adminAct('god'); d.advance(5, 1 / 60);      // 무적 켜기: 체력이 다시 차고 안 죽는다
   d.damageBoat(P, 99999, P.x, P.z, false); d.advance(5, 1 / 60);
   o.alive = P.alive; o.hp = P.hp / P.maxHp;
   d.Game.missiles = 0; d.Game.flares = 0; d.Game.boost = 0; d.Game.items.length = 0; d.Skill.pts = 0;
@@ -41,6 +44,7 @@ const r3 = await page.evaluate(() => {
 });
 out.god = r3;
 if (!r3.alive || r3.hp < 0.99) fail.push('god ' + JSON.stringify(r3));
+if (r3.godStart !== false || !r3.hurt) fail.push('admin starts invincible ' + JSON.stringify([r3.godStart, r3.hurt]));
 if (r3.res.mis < 1 || r3.res.fl < 1 || r3.res.sm < 1 || r3.res.bo < 1 || r3.res.items < 1 || r3.res.pts < 1000) fail.push('infinite ' + JSON.stringify(r3.res));
 if (!r3.diedWhenGodOff) fail.push('god off still immortal');
 if (!r3.revivedOnce) fail.push('admin full tree: revive did not trigger');
