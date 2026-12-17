@@ -75,7 +75,7 @@ function adminUpdate() {
 // 적 체력·데미지 배율: 새로 나오는 적에게 적용된다
 function adminScale(b) {
   if (!Admin.on) return;
-  if (b.maxHp != null) { b.maxHp *= Admin.hpMul; b.hp = b.maxHp; }
+  if (b.maxHp != null) { b.maxHp *= Admin.hpMul * (b.isBoss ? Admin.bossMul : 1); b.hp = b.maxHp; }
   if (b.dmgMul != null) b.dmgMul *= Admin.dmgMul;
 }
 
@@ -111,7 +111,15 @@ function adminBossWave(kind, from) {
 
 const ADMIN_BOSS = [['boss', '기함'], ['battleship', '전함'], ['carrier', '항공모함'], ['bigsub', '대형 잠수함']];
 const ADMIN_ITEMS = ['cluster', 'barrage', 'torpedo', 'mines', 'emp', 'repair', 'nuke'];
-const ADMIN_HP = [0.25, 0.5, 1, 2, 4, 10], ADMIN_DMG = [0, 0.5, 1, 2, 4];
+// 적 난이도 슬라이더: [상태 이름, 이름, 최소, 최대, 간격, 기본값, 뒤에 붙는 글자, 설명]
+const ADMIN_SLIDERS = [
+  ['hpMul', '적 체력', 0.1, 20, 0.1, 1, '×', '일반 적과 보스 모두'],
+  ['dmgMul', '적 공격력', 0, 10, 0.1, 1, '×', '0이면 적이 피해를 못 준다'],
+  ['bossMul', '보스 체력', 0.1, 20, 0.1, 1, '×', '적 체력에 더해서 곱한다'],
+  ['countAdd', '적 수', -3, 10, 1, 0, '', '웨이브마다 나오는 적 수 가감'],
+  ['rangeMul', '적 사거리', 0.5, 2, 0.05, 1, '×', '적 기관총·함포 사거리'],
+  ['misMul', '적 미사일 빈도', 0.25, 4, 0.05, 1, '×', '클수록 자주 쏜다']
+];
 function adminHtml() {
   const on = function (v) { return v ? ' on' : ''; };
   let h = '<div class="ad-wrap"><div class="ad-note">관리자 모드 · 기록·이어하기 저장은 바뀌지 않습니다 · 끄려면 새로 고침</div>';
@@ -131,12 +139,13 @@ function adminHtml() {
   h += '<div class="ad-row"><span>난이도</span>';
   for (const k of ['easy', 'normal', 'hard']) h += '<button type="button" class="ad-b' + on(Game.diffKey === k) + '" data-a="diff" data-v="' + k + '">' + CONFIG.difficulty[k].label + '</button>';
   h += '<small>(다음 웨이브부터)</small></div>';
-  h += '<div class="ad-row"><span>적 체력 ×</span>';
-  for (const v of ADMIN_HP) h += '<button type="button" class="ad-b' + on(Admin.hpMul === v) + '" data-a="hpMul" data-v="' + v + '">' + v + '</button>';
-  h += '<small>(새로 나오는 적)</small></div>';
-  h += '<div class="ad-row"><span>적 공격력 ×</span>';
-  for (const v of ADMIN_DMG) h += '<button type="button" class="ad-b' + on(Admin.dmgMul === v) + '" data-a="dmgMul" data-v="' + v + '">' + v + '</button>';
-  h += '</div>';
+  h += '<div class="ad-sec">적 난이도 세부 조절 <small>(새로 나오는 적·다음 웨이브부터 · 웨이브 이동하면 바로)</small></div>';
+  for (const q of ADMIN_SLIDERS) {
+    const v = Admin[q[0]];
+    h += '<div class="ad-row ad-sl"><span>' + q[1] + '</span><input type="range" data-s="' + q[0] + '" min="' + q[2] + '" max="' + q[3] + '" step="' + q[4] + '" value="' + v + '">' +
+      '<input type="number" class="ad-num" data-s="' + q[0] + '" min="' + q[2] + '" max="' + q[3] + '" step="' + q[4] + '" value="' + v + '"><em>' + q[6] + '</em><small>' + q[7] + '</small></div>';
+  }
+  h += '<div class="ad-row"><span></span><button type="button" class="ad-b" data-a="resetSl">난이도 값 기본으로</button></div>';
   h += '<div class="ad-row"><span>기타</span><button type="button" class="ad-b" data-a="pts">포인트 +5000</button><button type="button" class="ad-b" data-a="killall">적 전부 격침</button><button type="button" class="ad-b" data-a="repair">체력 가득</button></div>';
   h += '<div class="ad-msg" id="ad-msg">' + (Admin.msg || '') + '</div></div>';
   return h;
@@ -159,6 +168,7 @@ function adminAct(a, v) {
     case 'diff': Game.diffKey = v; Admin.msg = '난이도 ' + CONFIG.difficulty[v].label + ' (다음 웨이브부터 · 이동하면 바로)'; break;
     case 'hpMul': Admin.hpMul = +v; break;
     case 'dmgMul': Admin.dmgMul = +v; break;
+    case 'resetSl': for (const q of ADMIN_SLIDERS) Admin[q[0]] = q[5]; Admin.msg = '난이도 값을 기본으로 되돌렸습니다'; break;
     case 'pts': Skill.pts += 5000; Admin.msg = '포인트 +5000'; break;
     case 'killall': Admin.msg = adminKillAll() + '척 격침'; break;
     case 'repair': player.hp = player.maxHp; Admin.msg = '체력을 채웠습니다'; break;
@@ -168,6 +178,16 @@ function adminAct(a, v) {
 }
 function initAdmin() {
   const p = $('pane-admin');
+  p.addEventListener('input', function (e) {     // 슬라이더·숫자칸: 바로 값을 바꾸고 짝꿍 칸도 맞춘다 (다시 그리지 않는다)
+    const el = e.target, k = el.dataset && el.dataset.s;
+    if (!k || !Admin.on) return;
+    const q = ADMIN_SLIDERS.find(function (x) { return x[0] === k; });
+    if (!q || el.value === '') return;
+    const v = clamp(+el.value || 0, q[2], q[3]);
+    Admin[k] = v;
+    const o = p.querySelectorAll('[data-s="' + k + '"]');
+    for (let i = 0; i < o.length; i++) if (o[i] !== el) o[i].value = v;
+  });
   p.addEventListener('click', function (e) {
     e.stopPropagation();
     const b = e.target.closest('[data-a]');

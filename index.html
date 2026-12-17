@@ -696,6 +696,11 @@ body.touch #i-status .wave b{font-size:30px}
 .ad-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .ad-row>span{min-width:92px;font-size:13px;font-weight:800;color:#c7d2fe}
 .ad-row small{font-size:11px;color:#9fb6c0}
+.ad-sec{font-size:13px;font-weight:800;color:#fde68a;margin-top:4px}
+.ad-sec small{font-weight:600;color:#9fb6c0}
+.ad-sl input[type=range]{flex:1 1 150px;min-width:120px;max-width:260px;accent-color:#a5b4fc}
+.ad-num{width:64px;padding:4px 6px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:#e6e9ff;font-size:13px;font-weight:700}
+.ad-sl em{font-style:normal;font-size:12px;color:#c7d2fe}
 .ad-b{all:unset;cursor:pointer;padding:6px 11px;border-radius:9px;font-size:13px;font-weight:700;color:#e6e9ff;background:rgba(255,255,255,.08);border:1px solid var(--line)}
 .ad-b:hover{background:rgba(255,255,255,.16)}
 .ad-b.on{background:#fff;color:#0b0d1a}
@@ -1006,7 +1011,7 @@ body.lite #hud{text-shadow:none}
  * CONFIG — 게임 수치는 전부 여기서 조절한다
  * 거리 단위는 대략 1 = 1m, 시간은 초, 각도는 따로 적지 않으면 라디안
  * ========================================================================== */
-const Admin = { on: false, god: false, inf: true, infItems: true, infPts: true, item: 'barrage', hpMul: 1, dmgMul: 1, waveIn: 0, msg: '' };   // 관리자 모드 상태 (src/67_admin.js)
+const Admin = { on: false, god: false, inf: true, infItems: true, infPts: true, item: 'barrage', hpMul: 1, dmgMul: 1, bossMul: 1, countAdd: 0, rangeMul: 1, misMul: 1, waveIn: 0, msg: '' };   // 관리자 모드 상태 (src/67_admin.js)
 const CONFIG = {
   world: {
     size: 4000,           // 바다 한 변의 길이. 중심이 (0, 0)
@@ -6016,7 +6021,7 @@ function aiUpdate(b, dt) {
   } else {
     const rx = -dx / d, rz = -dz / d;                       // 플레이어에서 나를 향하는 방향
     const tx = -rz * A.orbitDir, tz = rx * A.orbitDir;      // 그 수직: 플레이어 주위를 도는 방향
-    const R = A.orbitR, ERm = DIFF().eRange, mgR0 = S.mgRange > 0 && ERm ? (b.isBoss ? ERm.mgBoss : ERm.mg) : S.mgRange;
+    const R = A.orbitR, ERm = DIFF().eRange, mgR0 = (S.mgRange > 0 && ERm ? (b.isBoss ? ERm.mgBoss : ERm.mg) : S.mgRange) * (Admin.on ? Admin.rangeMul : 1);
     if (d > R * 1.7) {
       mx = -rx + tx * 0.25; mz = -rz + tz * 0.25; thr = 1;
       // 추격: 공격 거리 밖에서 나를 쫓을 때만 부스트 (게이지가 있을 때)
@@ -6124,7 +6129,8 @@ function aiUpdate(b, dt) {
     if (S.salvoShells && A.salPh) { cx = A.salX; cz = A.salZ; const ts = Math.hypot(cx - b.x, cz - b.z) / S.shellSpeed; elev = Math.atan2(0.5 * S.shellGravity * ts, S.shellSpeed); }
     b.aimWeapons(cx, cz, ax, az, elev, dt);
     const ER = DIFF().eRange, boss = b.isBoss;             // 난이도별 적 사거리 (쉬움·보통은 조금 짧다)
-    const mgR = S.mgRange > 0 && ER ? (boss ? ER.mgBoss : ER.mg) : S.mgRange, cnR = ER && S.cannonRange ? (boss ? ER.cannonBoss : ER.cannon) : (S.cannonRange ? S.cannonRange[1] : 0);
+    const RM = Admin.on ? Admin.rangeMul : 1;     // 관리자: 적 사거리 배율
+    const mgR = (S.mgRange > 0 && ER ? (boss ? ER.mgBoss : ER.mg) : S.mgRange) * RM, cnR = (ER && S.cannonRange ? (boss ? ER.cannonBoss : ER.cannon) : (S.cannonRange ? S.cannonRange[1] : 0)) * RM;
     if (d < mgR && b.mgErr < 0.2 && !(A.empT > 0)) {
       if (A.burstLeft > 0) {
         A.fireT -= dt;
@@ -6161,7 +6167,7 @@ function aiUpdate(b, dt) {
     }
     if (S.missileSalvo && !(A.empT > 0) && !blind && P === player) {         // 기함·미사일 고속정: 미사일 일제 사격
       A.misT -= dt;
-      if (A.misT <= 0 && d < S.missileRange) { A.misT = rr(S.missileEvery[0], S.missileEvery[1]) * (b.kind === 'misboat' ? (DIFF().misRate || 1) : 1); bossSalvo(b); }
+      if (A.misT <= 0 && d < S.missileRange) { A.misT = rr(S.missileEvery[0], S.missileEvery[1]) * (b.kind === 'misboat' ? (DIFF().misRate || 1) : 1) / (Admin.on ? Admin.misMul : 1); bossSalvo(b); }
     }
   } else {
     const fx = b.x + Math.sin(b.heading) * 100, fz = b.z + Math.cos(b.heading) * 100;
@@ -6258,7 +6264,8 @@ function startRound(n) {
 }
 function startRoundSpawn(n) {
   const R = CONFIG.rounds;
-  const count = Math.max(2, Math.min(R.firstCount + DIFF().countAdd + Math.floor((n - 1) * R.addPerWave), R.maxCount));
+  const ac = Admin.on ? Admin.countAdd : 0;     // 관리자: 적 수 가감 (늘릴 때는 최대 수 제한도 같이 올린다)
+  const count = Math.max(2, Math.min(R.firstCount + DIFF().countAdd + ac + Math.floor((n - 1) * R.addPerWave), R.maxCount + Math.max(0, ac)));
   const guns = clamp(Math.round(count * (R.gunboatRatio + 0.04 * (n - 1))), 1, Math.floor(count * 0.6));
   // 새 적: 웨이브가 오르면 고속정 자리를 미사일 고속정·기뢰 부설함·잠수함이 대신한다
   const spec = [];
@@ -7668,7 +7675,8 @@ function tabsRender() {
 
 // ---- 배 강화 ----
 // 한 번에 10점. 성공하면 +1강: 기관총 데미지·미사일 데미지 +3%, 최대 체력 +3% (지금 최대 체력 기준). 최대 10강. 실패하면 포인트만 잃는다
-function shipRateAt(n) { const S = CONFIG.skills.ship, R = S.rates; return n < R.length ? R[n] : Math.max(S.min, S.after - S.step * (n - R.length)); }
+function shipRateAt(n) { if (Admin.on) return 1; const S = CONFIG.skills.ship, R = S.rates;     // 관리자: 강화는 늘 성공
+   return n < R.length ? R[n] : Math.max(S.min, S.after - S.step * (n - R.length)); }
 function shipRate() { return shipRateAt(Skill.ship); }
 function shipTry() {
   const S = CONFIG.skills.ship;
@@ -11428,7 +11436,7 @@ function adminUpdate() {
 // 적 체력·데미지 배율: 새로 나오는 적에게 적용된다
 function adminScale(b) {
   if (!Admin.on) return;
-  if (b.maxHp != null) { b.maxHp *= Admin.hpMul; b.hp = b.maxHp; }
+  if (b.maxHp != null) { b.maxHp *= Admin.hpMul * (b.isBoss ? Admin.bossMul : 1); b.hp = b.maxHp; }
   if (b.dmgMul != null) b.dmgMul *= Admin.dmgMul;
 }
 
@@ -11464,7 +11472,15 @@ function adminBossWave(kind, from) {
 
 const ADMIN_BOSS = [['boss', '기함'], ['battleship', '전함'], ['carrier', '항공모함'], ['bigsub', '대형 잠수함']];
 const ADMIN_ITEMS = ['cluster', 'barrage', 'torpedo', 'mines', 'emp', 'repair', 'nuke'];
-const ADMIN_HP = [0.25, 0.5, 1, 2, 4, 10], ADMIN_DMG = [0, 0.5, 1, 2, 4];
+// 적 난이도 슬라이더: [상태 이름, 이름, 최소, 최대, 간격, 기본값, 뒤에 붙는 글자, 설명]
+const ADMIN_SLIDERS = [
+  ['hpMul', '적 체력', 0.1, 20, 0.1, 1, '×', '일반 적과 보스 모두'],
+  ['dmgMul', '적 공격력', 0, 10, 0.1, 1, '×', '0이면 적이 피해를 못 준다'],
+  ['bossMul', '보스 체력', 0.1, 20, 0.1, 1, '×', '적 체력에 더해서 곱한다'],
+  ['countAdd', '적 수', -3, 10, 1, 0, '', '웨이브마다 나오는 적 수 가감'],
+  ['rangeMul', '적 사거리', 0.5, 2, 0.05, 1, '×', '적 기관총·함포 사거리'],
+  ['misMul', '적 미사일 빈도', 0.25, 4, 0.05, 1, '×', '클수록 자주 쏜다']
+];
 function adminHtml() {
   const on = function (v) { return v ? ' on' : ''; };
   let h = '<div class="ad-wrap"><div class="ad-note">관리자 모드 · 기록·이어하기 저장은 바뀌지 않습니다 · 끄려면 새로 고침</div>';
@@ -11484,12 +11500,13 @@ function adminHtml() {
   h += '<div class="ad-row"><span>난이도</span>';
   for (const k of ['easy', 'normal', 'hard']) h += '<button type="button" class="ad-b' + on(Game.diffKey === k) + '" data-a="diff" data-v="' + k + '">' + CONFIG.difficulty[k].label + '</button>';
   h += '<small>(다음 웨이브부터)</small></div>';
-  h += '<div class="ad-row"><span>적 체력 ×</span>';
-  for (const v of ADMIN_HP) h += '<button type="button" class="ad-b' + on(Admin.hpMul === v) + '" data-a="hpMul" data-v="' + v + '">' + v + '</button>';
-  h += '<small>(새로 나오는 적)</small></div>';
-  h += '<div class="ad-row"><span>적 공격력 ×</span>';
-  for (const v of ADMIN_DMG) h += '<button type="button" class="ad-b' + on(Admin.dmgMul === v) + '" data-a="dmgMul" data-v="' + v + '">' + v + '</button>';
-  h += '</div>';
+  h += '<div class="ad-sec">적 난이도 세부 조절 <small>(새로 나오는 적·다음 웨이브부터 · 웨이브 이동하면 바로)</small></div>';
+  for (const q of ADMIN_SLIDERS) {
+    const v = Admin[q[0]];
+    h += '<div class="ad-row ad-sl"><span>' + q[1] + '</span><input type="range" data-s="' + q[0] + '" min="' + q[2] + '" max="' + q[3] + '" step="' + q[4] + '" value="' + v + '">' +
+      '<input type="number" class="ad-num" data-s="' + q[0] + '" min="' + q[2] + '" max="' + q[3] + '" step="' + q[4] + '" value="' + v + '"><em>' + q[6] + '</em><small>' + q[7] + '</small></div>';
+  }
+  h += '<div class="ad-row"><span></span><button type="button" class="ad-b" data-a="resetSl">난이도 값 기본으로</button></div>';
   h += '<div class="ad-row"><span>기타</span><button type="button" class="ad-b" data-a="pts">포인트 +5000</button><button type="button" class="ad-b" data-a="killall">적 전부 격침</button><button type="button" class="ad-b" data-a="repair">체력 가득</button></div>';
   h += '<div class="ad-msg" id="ad-msg">' + (Admin.msg || '') + '</div></div>';
   return h;
@@ -11512,6 +11529,7 @@ function adminAct(a, v) {
     case 'diff': Game.diffKey = v; Admin.msg = '난이도 ' + CONFIG.difficulty[v].label + ' (다음 웨이브부터 · 이동하면 바로)'; break;
     case 'hpMul': Admin.hpMul = +v; break;
     case 'dmgMul': Admin.dmgMul = +v; break;
+    case 'resetSl': for (const q of ADMIN_SLIDERS) Admin[q[0]] = q[5]; Admin.msg = '난이도 값을 기본으로 되돌렸습니다'; break;
     case 'pts': Skill.pts += 5000; Admin.msg = '포인트 +5000'; break;
     case 'killall': Admin.msg = adminKillAll() + '척 격침'; break;
     case 'repair': player.hp = player.maxHp; Admin.msg = '체력을 채웠습니다'; break;
@@ -11521,6 +11539,16 @@ function adminAct(a, v) {
 }
 function initAdmin() {
   const p = $('pane-admin');
+  p.addEventListener('input', function (e) {     // 슬라이더·숫자칸: 바로 값을 바꾸고 짝꿍 칸도 맞춘다 (다시 그리지 않는다)
+    const el = e.target, k = el.dataset && el.dataset.s;
+    if (!k || !Admin.on) return;
+    const q = ADMIN_SLIDERS.find(function (x) { return x[0] === k; });
+    if (!q || el.value === '') return;
+    const v = clamp(+el.value || 0, q[2], q[3]);
+    Admin[k] = v;
+    const o = p.querySelectorAll('[data-s="' + k + '"]');
+    for (let i = 0; i < o.length; i++) if (o[i] !== el) o[i].value = v;
+  });
   p.addEventListener('click', function (e) {
     e.stopPropagation();
     const b = e.target.closest('[data-a]');

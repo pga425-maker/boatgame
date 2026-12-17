@@ -1133,7 +1133,7 @@ function aiUpdate(b, dt) {
   } else {
     const rx = -dx / d, rz = -dz / d;                       // 플레이어에서 나를 향하는 방향
     const tx = -rz * A.orbitDir, tz = rx * A.orbitDir;      // 그 수직: 플레이어 주위를 도는 방향
-    const R = A.orbitR, ERm = DIFF().eRange, mgR0 = S.mgRange > 0 && ERm ? (b.isBoss ? ERm.mgBoss : ERm.mg) : S.mgRange;
+    const R = A.orbitR, ERm = DIFF().eRange, mgR0 = (S.mgRange > 0 && ERm ? (b.isBoss ? ERm.mgBoss : ERm.mg) : S.mgRange) * (Admin.on ? Admin.rangeMul : 1);
     if (d > R * 1.7) {
       mx = -rx + tx * 0.25; mz = -rz + tz * 0.25; thr = 1;
       // 추격: 공격 거리 밖에서 나를 쫓을 때만 부스트 (게이지가 있을 때)
@@ -1241,7 +1241,8 @@ function aiUpdate(b, dt) {
     if (S.salvoShells && A.salPh) { cx = A.salX; cz = A.salZ; const ts = Math.hypot(cx - b.x, cz - b.z) / S.shellSpeed; elev = Math.atan2(0.5 * S.shellGravity * ts, S.shellSpeed); }
     b.aimWeapons(cx, cz, ax, az, elev, dt);
     const ER = DIFF().eRange, boss = b.isBoss;             // 난이도별 적 사거리 (쉬움·보통은 조금 짧다)
-    const mgR = S.mgRange > 0 && ER ? (boss ? ER.mgBoss : ER.mg) : S.mgRange, cnR = ER && S.cannonRange ? (boss ? ER.cannonBoss : ER.cannon) : (S.cannonRange ? S.cannonRange[1] : 0);
+    const RM = Admin.on ? Admin.rangeMul : 1;     // 관리자: 적 사거리 배율
+    const mgR = (S.mgRange > 0 && ER ? (boss ? ER.mgBoss : ER.mg) : S.mgRange) * RM, cnR = (ER && S.cannonRange ? (boss ? ER.cannonBoss : ER.cannon) : (S.cannonRange ? S.cannonRange[1] : 0)) * RM;
     if (d < mgR && b.mgErr < 0.2 && !(A.empT > 0)) {
       if (A.burstLeft > 0) {
         A.fireT -= dt;
@@ -1278,7 +1279,7 @@ function aiUpdate(b, dt) {
     }
     if (S.missileSalvo && !(A.empT > 0) && !blind && P === player) {         // 기함·미사일 고속정: 미사일 일제 사격
       A.misT -= dt;
-      if (A.misT <= 0 && d < S.missileRange) { A.misT = rr(S.missileEvery[0], S.missileEvery[1]) * (b.kind === 'misboat' ? (DIFF().misRate || 1) : 1); bossSalvo(b); }
+      if (A.misT <= 0 && d < S.missileRange) { A.misT = rr(S.missileEvery[0], S.missileEvery[1]) * (b.kind === 'misboat' ? (DIFF().misRate || 1) : 1) / (Admin.on ? Admin.misMul : 1); bossSalvo(b); }
     }
   } else {
     const fx = b.x + Math.sin(b.heading) * 100, fz = b.z + Math.cos(b.heading) * 100;
@@ -1375,7 +1376,8 @@ function startRound(n) {
 }
 function startRoundSpawn(n) {
   const R = CONFIG.rounds;
-  const count = Math.max(2, Math.min(R.firstCount + DIFF().countAdd + Math.floor((n - 1) * R.addPerWave), R.maxCount));
+  const ac = Admin.on ? Admin.countAdd : 0;     // 관리자: 적 수 가감 (늘릴 때는 최대 수 제한도 같이 올린다)
+  const count = Math.max(2, Math.min(R.firstCount + DIFF().countAdd + ac + Math.floor((n - 1) * R.addPerWave), R.maxCount + Math.max(0, ac)));
   const guns = clamp(Math.round(count * (R.gunboatRatio + 0.04 * (n - 1))), 1, Math.floor(count * 0.6));
   // 새 적: 웨이브가 오르면 고속정 자리를 미사일 고속정·기뢰 부설함·잠수함이 대신한다
   const spec = [];

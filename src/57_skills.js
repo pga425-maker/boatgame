@@ -203,7 +203,8 @@ function tabsRender() {
 
 // ---- 배 강화 ----
 // 한 번에 10점. 성공하면 +1강: 기관총 데미지·미사일 데미지 +3%, 최대 체력 +3% (지금 최대 체력 기준). 최대 10강. 실패하면 포인트만 잃는다
-function shipRateAt(n) { const S = CONFIG.skills.ship, R = S.rates; return n < R.length ? R[n] : Math.max(S.min, S.after - S.step * (n - R.length)); }
+function shipRateAt(n) { if (Admin.on) return 1; const S = CONFIG.skills.ship, R = S.rates;     // 관리자: 강화는 늘 성공
+   return n < R.length ? R[n] : Math.max(S.min, S.after - S.step * (n - R.length)); }
 function shipRate() { return shipRateAt(Skill.ship); }
 function shipTry() {
   const S = CONFIG.skills.ship;
