@@ -62,6 +62,11 @@ const r4 = await page.evaluate(() => {
   const b = d.enemies.map(e => e.maxHp).reduce((x, y) => x + y, 0), db = d.enemies.map(e => e.dmgMul).reduce((x, y) => x + y, 0);
   o.hpRatio = +(b / a).toFixed(2); o.dmgRatio = +(db / da).toFixed(2); o.countEq = d.enemies.length;
   d.adminAct('hpMul', '1'); d.adminAct('dmgMul', '1');
+  // 적 수 +3·보스 체력 ×3·강화 100%
+  const cnt0 = d.enemies.length; d.Admin.countAdd = 3; d.adminJump(10); d.advance(5, 1 / 60); o.countPlus = d.enemies.length - cnt0; d.Admin.countAdd = 0;
+  d.adminJump(24); d.advance(5, 1 / 60); const bh0 = d.enemies.filter(e => e.isBoss).map(e => e.maxHp)[0]; d.Admin.bossMul = 3; d.adminJump(24); d.advance(5, 1 / 60); const bh1 = d.enemies.filter(e => e.isBoss).map(e => e.maxHp)[0]; d.Admin.bossMul = 1;
+  o.bossRatio = bh0 && bh1 ? +(bh1 / bh0).toFixed(2) : 0;
+  d.Skill.ship = 0; d.Skill.pts = 5000; let win = 0; for (let i = 0; i < 30; i++) { if (d.shipTry()) win++; } o.ship = [win, d.Skill.ship, d.shipRate()];
   // 난이도
   d.adminAct('diff', 'hard'); d.adminJump(10); d.advance(5, 1 / 60); const c = d.enemies.map(e => e.maxHp).reduce((x, y) => x + y, 0); o.hardRatio = +(c / a).toFixed(2); o.diffKey = d.Game.diffKey;
   d.adminAct('diff', 'normal');
@@ -76,6 +81,9 @@ const r4 = await page.evaluate(() => {
 out.wave = r4;
 if (r4.round20 !== 20 || r4.n20 < 1) fail.push('jump20 ' + JSON.stringify([r4.round20, r4.n20]));
 if (Math.abs(r4.hpRatio - 4) > 0.05 || Math.abs(r4.dmgRatio - 2) > 0.05) fail.push('mul ' + r4.hpRatio + ' ' + r4.dmgRatio);
+if (r4.countPlus !== 3) fail.push('countAdd +3 -> ' + r4.countPlus);
+if (Math.abs(r4.bossRatio - 3) > 0.05) fail.push('bossMul ' + r4.bossRatio);
+if (r4.ship[0] !== 30 || r4.ship[1] !== 30 || r4.ship[2] !== 1) fail.push('ship rate ' + JSON.stringify(r4.ship));
 if (!(r4.hardRatio > 1.2)) fail.push('hard ratio ' + r4.hardRatio);
 for (const k of Object.keys(r4.bossSpawn)) if (r4.bossSpawn[k] <= 0) fail.push('boss ' + k + ' not spawned at ' + r4.bossSpawn[k]);
 if (r4.aliveAfter !== 0) fail.push('killall left ' + r4.aliveAfter);
@@ -94,9 +102,16 @@ out.paneText = (await page.textContent('#pane-admin')).slice(0, 120);
 if (!/무한/.test(out.paneText)) fail.push('admin pane empty');
 if (await page.evaluate(() => __dbg.Skill.tab) !== 'admin' || !(await page.isVisible('#pane-admin'))) fail.push('admin pane not shown by click');
 // 패널 버튼을 실제로 눌러 본다: 적 체력 ×2, 웨이브 숫자 넣고 이동
-await clickAt('#pane-admin [data-a="hpMul"][data-v="2"]');
-out.hpMulAfterClick = await page.evaluate(() => __dbg.Admin.hpMul);
-if (out.hpMulAfterClick !== 2) fail.push('hpMul button');
+out.sliders = await page.evaluate(() => document.querySelectorAll('#pane-admin input[type=range][data-s]').length);
+if (out.sliders !== 6) fail.push('sliders ' + out.sliders);
+await page.fill('#pane-admin input.ad-num[data-s="hpMul"]', '2');
+out.hpMulAfterClick = await page.evaluate(() => [__dbg.Admin.hpMul, document.querySelector('#pane-admin input[type=range][data-s="hpMul"]').value]);
+if (out.hpMulAfterClick[0] !== 2 || +out.hpMulAfterClick[1] !== 2) fail.push('hpMul slider ' + out.hpMulAfterClick);
+await page.fill('#pane-admin input.ad-num[data-s="dmgMul"]', '99');
+if (await page.evaluate(() => __dbg.Admin.dmgMul) !== 10) fail.push('slider not clamped');
+await page.click('#pane-admin [data-a="resetSl"]'); await page.waitForTimeout(100);
+out.afterReset = await page.evaluate(() => [__dbg.Admin.hpMul, __dbg.Admin.dmgMul, __dbg.Admin.bossMul, __dbg.Admin.countAdd, __dbg.Admin.rangeMul, __dbg.Admin.misMul]);
+if (out.afterReset.join() !== '1,1,1,0,1,1') fail.push('reset ' + out.afterReset);
 await page.fill('#ad-wave', '12');
 await clickAt('#pane-admin [data-a="jump"]');
 out.roundAfterJump = await page.evaluate(() => __dbg.round);
