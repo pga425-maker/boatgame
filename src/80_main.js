@@ -250,6 +250,7 @@ function liteApply(say) {
   for (const id of ['lite-btn', 'lite-btn2', 'lite-btn3']) { const el = $(id); if (el) { el.classList.toggle('on', LITE_ON); el.querySelector('b').textContent = LITE_ON ? 'ON' : 'OFF'; } }
   if (say) Hud.toast(t + (LITE_ON ? ' · 새로 고침하면 바다·입자 수까지 가벼워집니다' : ''));
 }
+function shakeBtnText() { $('shake-btn').textContent = '흔들림: ' + (Setg.sh === 0 ? '꺼짐' : '켜짐'); }
 function musicBtnText() { $('music-btn').textContent = '음악: ' + ['꺼짐', '작게', '크게'][Setg.m == null ? 2 : Setg.m]; }
 function viewBtnText() { $('view-btn').textContent = '시점: ' + (Cam.view ? '1인칭' : '3인칭'); }
 
@@ -290,7 +291,7 @@ function pauseGame() {
   clearInput();
   $('pause-msg').textContent = isPortrait() && Touch.on ? '화면을 가로로 돌린 뒤 계속하기를 누르면 이어서 합니다.' : '계속하기를 누르거나 메뉴 바깥을 ' + (Touch.on ? '누르면' : '클릭하면') + ' 이어서 합니다.';
   Game.skipBtnArm = false; $('skip-btn').textContent = '웨이브 스킵'; $('skip-btn').classList.remove('arm');
-  viewBtnText(); musicBtnText(); Skill.sel = null; skillRender();
+  viewBtnText(); musicBtnText(); shakeBtnText(); Skill.sel = null; skillRender();
   $('pause-cards').innerHTML = upgOwnedText();
   $('pause').classList.remove('off');
   Sound.pause(true);
@@ -439,6 +440,9 @@ function bindEvents() {
   $('lite-btn2').addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
   $('lite-btn3').addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
   liteApply(false);
+  $('shake-btn').addEventListener('click', function (e) { e.stopPropagation(); Setg.sh = Setg.sh === 0 ? 1 : 0; shakeBtnText(); setgSave(); });
+  $('shake-btn').addEventListener('mousedown', function (e) { e.stopPropagation(); });
+  $('shake-btn').addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
   $('music-btn').addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
   $('skip-btn').addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
   $('assist-btn').addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
@@ -873,7 +877,7 @@ function updateCamera(dt) {
   Cam.trauma = Math.max(0, Cam.trauma - dt * 1.5);
   const t = simTime;
   const buzz = playing ? spN * spN * 0.003 + (P.boosting ? 0.0042 : 0) : 0;
-  const amp = (Cam.trauma * Cam.trauma * 0.045 + buzz) * C.shake * (REDUCED_MOTION ? 0.3 : 1);
+  const amp = (Cam.trauma * Cam.trauma * 0.045 + buzz) * C.shake * (REDUCED_MOTION ? 0.3 : 1) * (Setg.sh === 0 ? 0 : 1);     // 설정에서 흔들림을 끌 수 있다
   if (amp > 0) {
     const n1 = Math.sin(t * 37.1 + 1.3) * 0.6 + Math.sin(t * 61.7 + 4.1) * 0.4;
     const n2 = Math.sin(t * 41.3 + 2.7) * 0.6 + Math.sin(t * 67.9 + 0.5) * 0.4;

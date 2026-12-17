@@ -6,7 +6,7 @@
 const SAVE_KEY = 'gr_boat_run_v1', REC_KEY = 'gr_boat_rec_v1', CODE_PFX = 'GR1-';
 const Rec = { best: { easy: 0, normal: 0, hard: 0 }, kills: 0, runs: 0, lv: 1, xp: 0 };
 const SET_KEY = 'gr_boat_set_v1';
-const Setg = { d: 'normal', e: 'sunset', a: 1, v: 0, m: 2, lo: 0 };   // 설정: 난이도·배경·락온·시점·음악(0 끔 1 작게 2 크게)
+const Setg = { d: 'normal', e: 'sunset', a: 1, v: 0, m: 2, lo: 0, sh: 1 };   // 설정: 난이도·배경·락온·시점·음악(0 끔 1 작게 2 크게)
 const SaveSt = { code: '', counted: 0 };          // code: 마지막으로 만든 저장 코드, counted: 기록에 이미 더한 이번 판 격파 수
 
 function lsGet(k) { try { return window.localStorage.getItem(k); } catch { return null; } }
@@ -62,6 +62,7 @@ function setgApply(o) {
   Setg.a = o.a ? 1 : 0; Setg.v = o.v ? 1 : 0;
   if (o.m === 0 || o.m === 1 || o.m === 2) Setg.m = o.m;
   if (o.lo === 1) Setg.lo = 1;
+  if (o.sh === 0) Setg.sh = 0;     // 화면 흔들림 끔 (없으면 켜짐)
 }
 // 시작할 때 (화면 만들기 전에): 저장된 설정을 게임에 반영
 function setgLoad() {
