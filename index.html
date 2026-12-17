@@ -6524,12 +6524,13 @@ const crates = [];               // 바다에 떠 있는 보급 상자
 const iproj = [];                // 아이템 발사체 (운반탄, 자탄, 포격탄, 어뢰)
 const mineList = [];             // 깔아 둔 기뢰
 const rings = [];                // 바다 위 표시 고리 (포격 구역, 핵 착탄 지점, 충격파)
-const IP_MAX = 96, MINE_MAX = 40, RING_MAX = 12, CRATE_MAX = 8;
+const IP_MAX = 96, IP_CAP = 520, BOMBER_MAX = 6, MINE_MAX = 40, RING_MAX = 12, CRATE_MAX = 8;
 const bombers = [];              // 지원 온 B-2 폭격기
 let nukeGlow = 0;                // 핵폭탄 자리 초록 바다 세기
 let empTagEl = null, empTagTxt = '';
 let shieldMesh = null, flashEl = null, flashA = 0, flashR = 1, flashG = 1, flashB = 1;
-let fullMsgT = 0, nukeCount = -1;
+let fullMsgT = 0;
+let ipRes = null, b2Res = null;     // 발사체·폭격기를 모자랄 때 더 만들기 위한 도형·재질
 const IV = new THREE.Vector3();
 
 function rollItem() {
@@ -6539,6 +6540,31 @@ function rollItem() {
   let r = rnd() * sum;
   for (let i = 0; i < ITEM_KEYS.length; i++) { r -= W[ITEM_KEYS[i]]; if (r <= 0) return ITEM_KEYS[i]; }
   return 'repair';
+}
+
+// 발사체 한 칸 (처음에 IP_MAX칸, 폭격을 여러 번 부르면 IP_CAP칸까지 더 만든다)
+function projMake() {
+  const R = ipRes;
+  const m = new THREE.Mesh(R.sGeo, R.pMat); m.visible = false; scene.add(m);
+  const tm = new THREE.Mesh(R.tGeo, R.tMat); tm.visible = false; scene.add(tm);
+  const sp = new THREE.Sprite(R.gMat); sp.visible = false; sp.renderOrder = 18; scene.add(sp);
+  const p = { on: false, kind: '', mesh: m, tmesh: tm, glow: sp, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, t: 0, T: 0, ex: 0, ez: 0, target: null, left: 0, trail: 0, dx: 0, dz: 1, sx: 0, sz: 0 };
+  iproj.push(p);
+  return p;
+}
+// B-2 폭격기 한 대 (처음 2대, 아이템을 여러 번 쓰면 BOMBER_MAX대까지 더 만든다)
+function bomberMake() {
+  const grp = new THREE.Group();
+  grp.add(new THREE.Mesh(b2Res.geo, b2Res.mat));
+  grp.visible = false; scene.add(grp);
+  const b = { on: false, mesh: grp, x: 0, y: 0, z: 0, dx: 0, dz: 1, sp: 150, t: 0, mode: '', rel: 0, done: false, cx: 0, cz: 0, tx: 0, tz: 0 };
+  bombers.push(b);
+  return b;
+}
+// 지금 부를 수 있는 폭격기가 있는지 (없고 더 만들 수도 없으면 null)
+function b2Free() {
+  for (let i = 0; i < bombers.length; i++) if (!bombers[i].on) return bombers[i];
+  return bombers.length < BOMBER_MAX ? bomberMake() : null;
 }
 
 function initItems() {
@@ -6566,11 +6592,7 @@ function initItems() {
   const pMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 2.6, 0.9) });
   const nMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 1.2, 0.5) });
   const tMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.05, 0.06, 0.07), roughness: 0.4 });
-  for (let i = 0; i < IP_MAX; i++) {
-    const m = new THREE.Mesh(sGeo, pMat); m.visible = false; scene.add(m);
-    const tm = new THREE.Mesh(tGeo, tMat); tm.visible = false; scene.add(tm);
-    iproj.push({ on: false, kind: '', mesh: m, tmesh: tm, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, t: 0, T: 0, ex: 0, ez: 0, target: null, left: 0, trail: 0, dx: 0, dz: 1, sx: 0, sz: 0 });
-  }
+  ipRes = { sGeo: sGeo, tGeo: tGeo, pMat: pMat, tMat: tMat, gMat: null };
   iproj.nMat = nMat; iproj.pMat = pMat; iproj.dMat = new THREE.MeshStandardMaterial({ color: sRGB(0x2a2e33), roughness: 0.5, metalness: 0.4 });
   // 어뢰가 물속으로 가는 게 보이게: 물 위에 비치는 청록 빛
   const gc = document.createElement('canvas'); gc.width = gc.height = 64;
@@ -6578,15 +6600,12 @@ function initItems() {
   gg.addColorStop(0, 'rgba(220,255,255,1)'); gg.addColorStop(0.3, 'rgba(90,230,255,0.7)'); gg.addColorStop(1, 'rgba(40,180,255,0)');
   gx.fillStyle = gg; gx.fillRect(0, 0, 64, 64);
   const gMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, depthWrite: false, fog: false, toneMapped: false });
-  for (let i = 0; i < IP_MAX; i++) { const sp = new THREE.Sprite(gMat); sp.visible = false; sp.renderOrder = 18; scene.add(sp); iproj[i].glow = sp; }
+  ipRes.gMat = gMat;
+  for (let i = 0; i < IP_MAX; i++) projMake();
   // B-2 폭격기 (실사풍 전익기)
   const b2Geo = buildB2Geo(), bMat = thinFog(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.22, side: THREE.DoubleSide }));
-  for (let i = 0; i < 2; i++) {
-    const grp = new THREE.Group();
-    grp.add(new THREE.Mesh(b2Geo, bMat));
-    grp.visible = false; scene.add(grp);
-    bombers.push({ on: false, mesh: grp, x: 0, y: 0, z: 0, dx: 0, dz: 1, sp: 150, t: 0, mode: '', rel: 0, done: false, cx: 0, cz: 0, tx: 0, tz: 0 });
-  }
+  b2Res = { geo: b2Geo, mat: bMat };
+  for (let i = 0; i < 2; i++) bomberMake();
   // 기뢰: 뿔 달린 검은 공 + 깜빡이는 빨간 불
   const mg = new GeoBuilder(), dk = sRGB(0x202326), rd = sRGB(0x8a1a12);
   _bm.makeTranslation(0, 0, 0);
@@ -6620,12 +6639,12 @@ function initItems() {
 
 function itemsClear() {
   for (let i = 0; i < CRATE_MAX; i++) { crates[i].on = false; crates[i].mesh.visible = false; }
-  for (let i = 0; i < IP_MAX; i++) { const p = iproj[i]; p.on = false; p.mesh.visible = false; p.tmesh.visible = false; p.glow.visible = false; p.target = null; }
+  for (let i = 0; i < iproj.length; i++) { const p = iproj[i]; p.on = false; p.mesh.visible = false; p.tmesh.visible = false; p.glow.visible = false; p.target = null; }
   for (let i = 0; i < bombers.length; i++) { bombers[i].on = false; bombers[i].mesh.visible = false; }
   nukeGlow = 0; if (oceanUniforms) oceanUniforms.uNuke.value.w = 0;
   for (let i = 0; i < MINE_MAX; i++) { mineList[i].on = false; mineList[i].mesh.visible = false; }
   for (let i = 0; i < RING_MAX; i++) { rings[i].on = false; rings[i].mesh.visible = false; }
-  shieldMesh.visible = false; flashA = 0; nukeCount = -1;
+  shieldMesh.visible = false; flashA = 0;
   Game.items.length = 0; Game.shieldT = 0; Game.empT = 0; if (empTagEl) { empTagEl.classList.remove('on'); empTagTxt = ''; }
 }
 
@@ -6655,8 +6674,9 @@ function ringOn(x, z, r0, r1, T, a0, a1, col) {
 const ZONE_HALO = new THREE.Color(1.3, 0.6, 0.15), ZONE_RED = new THREE.Color(1.2, 0.25, 0.15), RING_CYAN = new THREE.Color(0.3, 1.2, 1.6), RING_WHITE = new THREE.Color(1.6, 1.5, 1.3);
 
 function projSpawn(kind) {
-  for (let i = 0; i < IP_MAX; i++) {
-    const p = iproj[i];
+  for (let i = 0; i <= iproj.length; i++) {
+    let p = iproj[i];
+    if (i === iproj.length) { if (i >= IP_CAP) break; p = projMake(); }     // 모자라면 더 만든다 (폭격을 여러 번 부를 때)
     if (p.on) continue;
     p.on = true; p.kind = kind; p.t = 0; p.trail = 0; p.target = null; p.glow.visible = false;
     p.mesh.visible = kind !== 'torp' && kind !== 'bombwait'; p.tmesh.visible = kind === 'torp';
@@ -6736,9 +6756,8 @@ function itemAim(maxD) {
 
 // B-2 폭격기를 부른다. mode 'carpet': T초 뒤 내 위를 지나며 융단 폭격, 'nuke': T초 뒤 (tx, tz)에 핵폭탄이 떨어지게
 function callB2(mode, tx, tz, T) {
-  let b = null;
-  for (let i = 0; i < bombers.length; i++) if (!bombers[i].on) { b = bombers[i]; break; }
-  if (!b) b = bombers[0];
+  const b = b2Free();
+  if (!b) return false;     // 폭격기 BOMBER_MAX대가 모두 날고 있다 (useItem이 미리 걸러 낸다)
   const P = player;
   let dx, dz;
   dx = tx - P.x; dz = tz - P.z; { const l = Math.hypot(dx, dz); if (l > 1) { dx /= l; dz /= l; } else { dx = Math.sin(P.heading); dz = Math.cos(P.heading); } }
@@ -6749,6 +6768,7 @@ function callB2(mode, tx, tz, T) {
   b.x = b.tx - dx * b.sp * over; b.z = b.tz - dz * b.sp * over; b.y = 95;
   b.mesh.visible = true;
   Sound.play('missile', 0.7, 0.45, 0);
+  return true;
 }
 
 // B-2 융단 폭격 한 발이 떨어진 자리: 맡은 적이 있으면 일반 적은 격침, 기함은 최대 체력의 bossFrac
@@ -6774,6 +6794,9 @@ function useItem(slot) {
   const pk = Game.items[slot];
   if (Game.empT > 0 && (pk === 'barrage' || pk === 'nuke')) {          // EMP 중에는 B-2를 부르는 아이템을 못 쓴다 (아이템은 그대로 남는다)
     Sound.play('dry', 0.5, 1, 0); Hud.toast('EMP · 통신 두절, B-2를 부를 수 없습니다'); return;
+  }
+  if ((pk === 'barrage' || pk === 'nuke') && !b2Free()) {              // 폭격기 6대가 전부 날고 있으면 아이템은 그대로 남기고 무시
+    Sound.play('dry', 0.5, 1, 0); Hud.toast('B-2가 모두 출격 중입니다 (최대 ' + BOMBER_MAX + '대)'); return;
   }
   const key = Game.items.splice(slot, 1)[0], I = CONFIG.items, P = player;
   Hud.toast(ITEM_NAMES[key] + ' 사용');
@@ -6849,7 +6872,6 @@ function useItem(slot) {
     const N = I.nuke, a = itemAim(N.range);
     ringOn(a.x, a.z, N.r, N.r, N.delay, 0.9, 0.9, ZONE_RED);
     callB2('nuke', a.x, a.z, N.delay);
-    nukeCount = N.delay;
     Hud.toast('B-2 폭격기 핵폭탄 투하 요청');
     Sound.play('horn', 0.7, 0.6, 0);
   }
@@ -6967,7 +6989,7 @@ function itemsUpdate(dt, t) {
     }
   }
   // 발사체
-  for (let i = 0; i < IP_MAX; i++) {
+  for (let i = 0; i < iproj.length; i++) {
     const p = iproj[i];
     if (!p.on) continue;
     p.t += dt;
@@ -6988,12 +7010,16 @@ function itemsUpdate(dt, t) {
       p.mesh.position.set(p.x, p.y, p.z); p.mesh.lookAt(p.ex, p.y - 50, p.ez);
       p.trail += dt;
       while (p.trail > 0.03) { p.trail -= 0.03; const g = rr(0.7, 0.85); smokeSys.spawn(p.x, p.y, p.z, 0, 0.5, 0, rr(0.6, 1), 0.6, 2.4, g, g, g, 0.45, -0.3, 1.2, 0, 0, 0.9, -100); }
-      if (nukeCount > 0) {
-        const before = Math.ceil(nukeCount);
-        nukeCount -= dt;
-        if (Math.ceil(nukeCount) !== before && nukeCount > 0) Hud.toast('핵폭탄 착탄까지 ' + Math.ceil(nukeCount));
+      {     // 핵폭탄마다 자기 카운트다운: 여러 발이 떨어질 때는 가장 먼저 닿는 것만 표시한다
+        const left = p.T - p.t, c = Math.ceil(left);
+        if (c !== p.cd && left > 0) {
+          p.cd = c;
+          let first = true;
+          for (let j = 0; j < iproj.length; j++) { const o = iproj[j]; if (o !== p && o.on && o.kind === 'nukefall' && o.T - o.t < left) { first = false; break; } }
+          if (first) Hud.toast('핵폭탄 착탄까지 ' + c);
+        }
       }
-      if (k >= 1) { p.on = false; p.mesh.visible = false; nukeCount = -1; nukeDetonate(p.ex, p.ez, t, p.sx, p.sz); }
+      if (k >= 1) { p.on = false; p.mesh.visible = false; nukeDetonate(p.ex, p.ez, t, p.sx, p.sz); }
     } else if (p.kind === 'sub') {
       // 자탄: 잠깐 흩어졌다가 맡은 적에게 곧장 내리꽂힌다
       let gx, gy, gz;
@@ -7110,7 +7136,7 @@ function itemsUpdate(dt, t) {
       const q = projSpawn('nukefall');
       if (q) {
         q.mesh.material = iproj.nMat; q.mesh.scale.setScalar(3);
-        q.ax = b.x; q.ay = b.y - 3; q.az = b.z; q.ex = b.tx; q.ez = b.tz; q.T = CONFIG.items.nuke.delay - b.t; q.sx = player.x; q.sz = player.z;
+        q.ax = b.x; q.ay = b.y - 3; q.az = b.z; q.ex = b.tx; q.ez = b.tz; q.T = CONFIG.items.nuke.delay - b.t; q.sx = player.x; q.sz = player.z; q.cd = 99;
       }
     }
     if (b.t > b.over + 7) { b.on = false; b.mesh.visible = false; }
